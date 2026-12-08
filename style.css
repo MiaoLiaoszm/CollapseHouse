@@ -1,0 +1,134 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 18%, #1c2a3a 0%, #0c1119 62%, #070a0f 100%);
+  color: #e8eef5;
+  font-family: Consolas, "Courier New", monospace;
+  user-select: none;
+}
+
+#stage {
+  position: relative;
+  line-height: 0;
+}
+
+canvas {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  border: 2px solid #1d2a38;
+  box-shadow:
+    0 0 0 2px #080b10,
+    0 22px 60px rgba(0, 0, 0, 0.7);
+  cursor: none;
+  touch-action: none;
+}
+
+#hud {
+  position: absolute;
+  inset: 0;
+  padding: 10px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  line-height: 1.45;
+}
+
+.hud-left .title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: #ffe08a;
+  text-shadow: 2px 2px 0 #0a0e14;
+}
+
+.hud-left .sub {
+  margin-top: 2px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: #c3d0dd;
+  text-shadow: 1px 1px 0 #0a0e14;
+}
+
+.hud-right {
+  text-align: right;
+}
+
+.hud-right .score-label {
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #9fb0c0;
+  text-shadow: 1px 1px 0 #0a0e14;
+}
+
+.hud-right .score {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #ffd76a;
+  text-shadow: 2px 2px 0 #0a0e14;
+}
+
+.badge {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: rgba(190, 205, 220, 0.55);
+  text-shadow: 1px 1px 0 #0a0e14;
+}
+
+.file-notice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  line-height: 1.7;
+  background: rgba(9, 13, 19, 0.94);
+}
+
+.file-notice[hidden] {
+  display: none;
+}
+
+.file-notice b {
+  font-size: 14px;
+  letter-spacing: 2px;
+  color: #ffd76a;
+  text-shadow: 2px 2px 0 #0a0e14;
+}
+
+.file-notice p {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #c3d0dd;
+}
+
+.file-notice code {
+  padding: 1px 5px;
+  color: #8fd2ff;
+  background: #16202b;
+  border: 1px solid #24384a;
+}

@@ -1,0 +1,17 @@
+{
+  "name": "pixel-collapse",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --open /dev.html",
+    "build": "node scripts/build-single.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "planck": "^1.4.2"
+  },
+  "devDependencies": {
+    "vite": "^7.1.5"
+  }
+}
