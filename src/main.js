@@ -111,10 +111,10 @@ function updateHud() {
       statusEl.textContent = '';
       statusEl.className = 'status';
     } else if (state.gameStatus === 'won') {
-      statusEl.textContent = '营救成功！按 R 重开';
+      statusEl.textContent = '营救成功！点击/轻触重开';
       statusEl.className = 'status win';
     } else if (state.gameStatus === 'lost') {
-      statusEl.textContent = '小鸟遇难…按 R 重开';
+      statusEl.textContent = '小鸟遇难…点击/轻触重开';
       statusEl.className = 'status lose';
     }
   }
@@ -219,6 +219,10 @@ function fitCanvas() {
 
 canvas.addEventListener('pointerdown', (event) => {
   event.preventDefault();
+  if (state.gameStatus !== 'playing') {
+    rebuild();
+    return;
+  }
   const p = toWorld(event);
   state.mouse = { x: p.px, y: p.py };
   smash(p.x, p.y);
