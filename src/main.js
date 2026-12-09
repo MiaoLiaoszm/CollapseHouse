@@ -13,6 +13,7 @@ import { Particles } from './particles.js';
 import { Bird, findEnclosedSpaces } from './bird.js';
 import { createRoomObstacles, OBSTACLE_CLEARANCE } from './obstacles.js';
 import { createRoomLiquid } from './liquid.js';
+import { sound } from './sound.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -59,6 +60,33 @@ function setupWorld() {
     position: new Vec2(VIEW_W / PPM + 0.35, 5.5),
   });
   wallRight.createFixture({ shape: Box(0.2, 5.5), friction: 0.5 });
+
+  // 物理接触后解算：方块间碰撞音 + 液体落水滴声
+  world.on('post-solve', (contact, impulse) => {
+    const normalImpulse = impulse && impulse.normalImpulses
+      ? impulse.normalImpulses[0]
+      : 0;
+    if (!normalImpulse || normalImpulse < 0.4) return;
+
+    const bA = contact.getFixtureA().getBody();
+    const bB = contact.getFixtureB().getBody();
+
+    const isLiquidA = state.liquid.some((l) => l.body === bA);
+    const isLiquidB = state.liquid.some((l) => l.body === bB);
+    const isBlockA = state.blocks.some((bl) => bl.body === bA);
+    const isBlockB = state.blocks.some((bl) => bl.body === bB);
+
+    // 液体与任何物体接触 -> 水滴声
+    if (isLiquidA || isLiquidB) {
+      sound.playWaterDrip();
+      return;
+    }
+
+    // 方块与方块碰撞 -> 根据冲量播放撞击音
+    if (isBlockA && isBlockB) {
+      sound.playImpact(normalImpulse);
+    }
+  });
 }
 
 function rebuild() {
@@ -131,6 +159,8 @@ function destroyBlock(block) {
 
   state.score += 1;
   particles.spawnBlock(sx, sy, block);
+
+  sound.playBlockBreak();
 }
 
 function smash(wx, wy) {
@@ -181,6 +211,8 @@ function smash(wx, wy) {
   particles.spawnBlast(sx, sy, blastRadius * PPM);
   state.shake = Math.min(1.5, state.shake + 0.85);
   updateHud();
+
+  sound.playExplosion();
 }
 
 function gameWin() {
@@ -189,6 +221,7 @@ function gameWin() {
   state.statusMsg = '营救成功！';
   state.winFlash = 1.0;
   updateHud();
+  sound.playWin();
 }
 
 function gameLose(reason) {
@@ -199,6 +232,8 @@ function gameLose(reason) {
   if (state.bird) state.bird.alive = false;
   state.shake = Math.min(2, state.shake + 1.2);
   updateHud();
+  if (reason.includes('液体')) sound.playWaterSplash();
+  else sound.playLose();
 }
 
 function toWorld(event) {
@@ -219,6 +254,9 @@ function fitCanvas() {
 
 canvas.addEventListener('pointerdown', (event) => {
   event.preventDefault();
+  // 首次交互激活音频上下文（浏览器自动播放策略要求）
+  sound.boot();
+  sound.resume();
   if (state.gameStatus !== 'playing') {
     rebuild();
     return;
