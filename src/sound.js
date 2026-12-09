@@ -87,6 +87,7 @@ export class SoundManager {
 
   /** 爆破音：低频隆隆 + 白噪声爆破 */
   playExplosion() {
+    if (!this.ctx) return;
     this.resume();
     const now = this.ctx.currentTime;
 
@@ -112,6 +113,7 @@ export class SoundManager {
 
   /** 方块破碎音：短促噪声 + 高频滑音 */
   playBlockBreak() {
+    if (!this.ctx) return;
     this.resume();
     const now = this.ctx.currentTime;
     this.noise(0.1, now, { gain: 0.14 });
@@ -120,6 +122,7 @@ export class SoundManager {
 
   /** 物理碰撞音：根据冲量大小决定音调与音量（冲量越大越低沉、越响） */
   playImpact(impulse) {
+    if (!this.ctx) return;
     this.resume();
     const now = this.ctx.currentTime;
     if (now - this._lastImpactTime < 0.05) return; // 节流
@@ -140,6 +143,7 @@ export class SoundManager {
 
   /** 水滴音：液体粒子落地 */
   playWaterDrip() {
+    if (!this.ctx) return;
     this.resume();
     const now = this.ctx.currentTime;
     if (now - this._lastDripTime < 0.12) return; // 节流
@@ -160,6 +164,7 @@ export class SoundManager {
 
   /** 水花音：小鸟被液体淹没 */
   playWaterSplash() {
+    if (!this.ctx) return;
     this.resume();
     const now = this.ctx.currentTime;
     this.noise(0.3, now, { gain: 0.22, lowpass: true });
@@ -178,6 +183,7 @@ export class SoundManager {
 
   /** 通关胜利音：上行琶音 */
   playWin() {
+    if (!this.ctx) return;
     this.resume();
     const now = this.ctx.currentTime;
     const notes = [523, 659, 784, 1046]; // C5 E5 G5 C6
@@ -199,6 +205,7 @@ export class SoundManager {
 
   /** 失败音：低沉下滑 */
   playLose() {
+    if (!this.ctx) return;
     this.resume();
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();

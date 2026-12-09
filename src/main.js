@@ -193,7 +193,8 @@ function smash(wx, wy) {
     const p = bomb.body.getPosition();
     const dx = p.x - wx;
     const dy = p.y - wy;
-    if (dx * dx + dy * dy <= 1.0 * 1.0) {
+    const hitRadius = bomb.radius / PPM;
+    if (dx * dx + dy * dy <= hitRadius * hitRadius) {
       bomb.exploded = true;
       explodeBomb(bomb);
       return;

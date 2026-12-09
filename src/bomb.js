@@ -9,7 +9,7 @@ import { PPM, VIEW_TOP } from './building.js';
  * 爆炸会毁坏周围方块并可能伤害小鸟。
  */
 
-export const BOMB_R = 7; // 炸弹半径(像素)
+export const BOMB_R = 5.5; // 与圆形弹性障碍物接近的半径(像素)
 
 /* 创建单个炸弹刚体(动态，可被落下的方块砸中/碰撞) */
 export function createBomb(world, spot) {
@@ -40,17 +40,18 @@ export function createBomb(world, spot) {
 }
 
 /* 在指定房间中随机放置炸弹，每个房间最多一个。
- * 会从 rooms 数组中移除已选中的房间，避免与鸟/液体/障碍物重复。
+ * 炸弹放在房间底部，并从 rooms 数组中移除已选房间，避免重复分配。
  * 返回炸弹列表。
  */
 export function createRoomBombs(world, rooms, count) {
   const bombs = [];
-  const available = rooms.slice();
-  const n = Math.min(Math.max(0, count), available.length);
+  const n = Math.min(Math.max(0, count), rooms.length);
   for (let i = 0; i < n; i++) {
-    const index = Math.floor(Math.random() * available.length);
-    const room = available.splice(index, 1)[0];
-    const spot = room[Math.floor(Math.random() * room.length)];
+    const index = Math.floor(Math.random() * rooms.length);
+    const room = rooms.splice(index, 1)[0];
+    const lowestY = Math.max(...room.map((spot) => spot.y));
+    const bottomSpots = room.filter((spot) => spot.y === lowestY);
+    const spot = bottomSpots[Math.floor(Math.random() * bottomSpots.length)];
     bombs.push(createBomb(world, spot));
   }
   return bombs;
