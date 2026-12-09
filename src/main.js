@@ -293,6 +293,13 @@ function frame(now) {
       }
     }
 
+    // 检查小鸟是否被液体淹没
+    if (state.bird.alive && !state.bird.escaped) {
+      if (state.bird.checkLiquidCollisions(state.liquid)) {
+        gameLose('小鸟被液体淹没');
+      }
+    }
+
     // 检查是否可以逃出(每次爆破后延迟检测)
     escapeCheckTimer += dt;
     if (escapeCheckTimer > 0.3) {

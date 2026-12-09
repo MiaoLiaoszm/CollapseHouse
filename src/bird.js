@@ -232,6 +232,21 @@ export class Bird {
     return false;
   }
 
+  /* 检查是否被液体粒子淹没 */
+  checkLiquidCollisions(liquid) {
+    if (!this.alive || this.escaped) return false;
+    for (const p of liquid) {
+      const pos = p.body.getPosition();
+      const lx = pos.x * PPM;
+      const ly = (VIEW_TOP - pos.y) * PPM;
+      const dx = this.x - lx;
+      const dy = this.y - ly;
+      const minDist = BIRD_R + (p.radius || 0);
+      if (dx * dx + dy * dy <= minDist * minDist) return true;
+    }
+    return false;
+  }
+
   /* BFS寻路：从当前位置到最近的画面边界(外部空间)
    * 返回屏幕坐标路径数组，或 null 表示无路可走
    */
