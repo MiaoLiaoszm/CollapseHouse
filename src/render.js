@@ -1,8 +1,23 @@
+import { contours as createContours } from 'd3-contour';
 import { PPM, VIEW_W, VIEW_H, VIEW_TOP, GROUND_SCREEN_Y } from './building.js';
+
+const LIQUID_GRID_STEP = 2;
+const LIQUID_GRID_WIDTH = Math.ceil(VIEW_W / LIQUID_GRID_STEP) + 1;
+const LIQUID_GRID_HEIGHT = Math.ceil(VIEW_H / LIQUID_GRID_STEP) + 1;
+const LIQUID_INFLUENCE_RADIUS = 4.2;
+const LIQUID_THRESHOLD = 0.42;
 
 export class Renderer {
   constructor(ctx) {
     this.ctx = ctx;
+    this.liquidCanvas = document.createElement('canvas');
+    this.liquidCanvas.width = VIEW_W;
+    this.liquidCanvas.height = VIEW_H;
+    this.liquidCtx = this.liquidCanvas.getContext('2d');
+    this.liquidContours = createContours()
+      .size([LIQUID_GRID_WIDTH, LIQUID_GRID_HEIGHT])
+      .thresholds([LIQUID_THRESHOLD]);
+    this.elapsed = 0;
     this.hillFar = this.makeHill(0.9, 178, 22, 6, 0.016, 0.041);
     this.hillNear = this.makeHill(1.7, 208, 28, 8, 0.012, 0.03);
     this.skyline = this.makeSkyline();
@@ -72,6 +87,8 @@ export class Renderer {
   }
 
   update(dt) {
+    this.elapsed += dt;
+
     // 流星生成与更新
     this.meteorTimer -= dt;
     if (this.meteorTimer <= 0) {
@@ -97,7 +114,96 @@ export class Renderer {
     this.drawHill(g, this.hillFar, '#2a3a4a');
     this.drawHill(g, this.hillNear, '#1e2e36');
     this.drawGround(g);
+    this.drawLiquid(g, state.liquid);
     this.drawBlocks(g, state.blocks);
+  }
+
+  drawLiquid(g, liquid) {
+    if (liquid.length === 0) return;
+
+    const mask = this.liquidCtx;
+    const points = liquid.map((particle) => {
+      const p = particle.body.getPosition();
+      return {
+        x: p.x * PPM,
+        y: (VIEW_TOP - p.y) * PPM,
+      };
+    });
+    const columns = new Map();
+    for (const point of points) {
+      const column = Math.floor(point.x / 6);
+      if (!columns.has(column)) columns.set(column, []);
+      columns.get(column).push(point);
+    }
+    for (const point of points) {
+      const column = Math.floor(point.x / 6);
+      let hasAbove = false;
+      let hasBelow = false;
+      for (let x = column - 1; x <= column + 1; x++) {
+        for (const other of columns.get(x) || []) {
+          if (Math.abs(other.x - point.x) > 5.5) continue;
+          if (other.y < point.y - 0.5) hasAbove = true;
+          if (other.y > point.y + 0.5) hasBelow = true;
+        }
+      }
+      if (!hasAbove && hasBelow) {
+        const phase = this.elapsed * 1.6 + point.x * 0.075;
+        point.y += (Math.sin(phase) + 0.35 * Math.sin(phase * 0.63 + point.x * 0.03)) * 0.55;
+      }
+    }
+
+    const values = new Float32Array(LIQUID_GRID_WIDTH * LIQUID_GRID_HEIGHT);
+    const influenceRadiusSquared = LIQUID_INFLUENCE_RADIUS ** 2;
+    for (const point of points) {
+      const minX = Math.max(0, Math.floor((point.x - LIQUID_INFLUENCE_RADIUS) / LIQUID_GRID_STEP));
+      const maxX = Math.min(LIQUID_GRID_WIDTH - 1, Math.ceil((point.x + LIQUID_INFLUENCE_RADIUS) / LIQUID_GRID_STEP));
+      const minY = Math.max(0, Math.floor((point.y - LIQUID_INFLUENCE_RADIUS) / LIQUID_GRID_STEP));
+      const maxY = Math.min(LIQUID_GRID_HEIGHT - 1, Math.ceil((point.y + LIQUID_INFLUENCE_RADIUS) / LIQUID_GRID_STEP));
+      for (let y = minY; y <= maxY; y++) {
+        const dy = y * LIQUID_GRID_STEP - point.y;
+        for (let x = minX; x <= maxX; x++) {
+          const dx = x * LIQUID_GRID_STEP - point.x;
+          const distanceSquared = dx * dx + dy * dy;
+          if (distanceSquared > influenceRadiusSquared) continue;
+
+          const falloff = 1 - distanceSquared / influenceRadiusSquared;
+          values[y * LIQUID_GRID_WIDTH + x] += falloff * falloff;
+        }
+      }
+    }
+
+    mask.beginPath();
+    for (const contour of this.liquidContours(values)) {
+      for (const polygon of contour.coordinates) {
+        for (const ring of polygon) {
+          if (ring.length === 0) continue;
+          mask.moveTo(ring[0][0] * LIQUID_GRID_STEP, ring[0][1] * LIQUID_GRID_STEP);
+          for (let i = 1; i < ring.length; i++) {
+            mask.lineTo(ring[i][0] * LIQUID_GRID_STEP, ring[i][1] * LIQUID_GRID_STEP);
+          }
+          mask.closePath();
+        }
+      }
+    }
+    mask.clearRect(0, 0, VIEW_W, VIEW_H);
+    mask.fillStyle = '#fff';
+    mask.fill('evenodd');
+    mask.globalCompositeOperation = 'source-in';
+    const color = mask.createLinearGradient(0, 0, 0, VIEW_H);
+    color.addColorStop(0, '#aaff7a');
+    color.addColorStop(0.35, '#4ce46d');
+    color.addColorStop(1, '#11964c');
+    mask.fillStyle = color;
+    mask.fillRect(0, 0, VIEW_W, VIEW_H);
+    mask.globalCompositeOperation = 'source-atop';
+    const highlight = mask.createLinearGradient(0, 0, 0, VIEW_H);
+    highlight.addColorStop(0, 'rgba(255,255,255,0.28)');
+    highlight.addColorStop(0.4, 'rgba(255,255,255,0)');
+    highlight.addColorStop(1, 'rgba(0,0,0,0.2)');
+    mask.fillStyle = highlight;
+    mask.fillRect(0, 0, VIEW_W, VIEW_H);
+    mask.globalCompositeOperation = 'source-over';
+    g.drawImage(this.liquidCanvas, 0, 0);
   }
 
   drawSky(g) {

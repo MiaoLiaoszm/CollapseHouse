@@ -12,6 +12,7 @@ import { Renderer } from './render.js';
 import { Particles } from './particles.js';
 import { Bird, findEnclosedSpaces } from './bird.js';
 import { createRoomObstacles, OBSTACLE_CLEARANCE } from './obstacles.js';
+import { createRoomLiquid } from './liquid.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -22,6 +23,7 @@ const statusEl = document.getElementById('status');
 
 const state = {
   blocks: [],
+  liquid: [],
   score: 0,
   shake: 0,
   mouse: null,
@@ -61,7 +63,9 @@ function setupWorld() {
 
 function rebuild() {
   for (const b of state.blocks) world.destroyBody(b.body);
+  for (const particle of state.liquid) world.destroyBody(particle.body);
   state.blocks = [];
+  state.liquid = [];
   state.score = 0;
   state.shake = 0;
   particles.flash = 0;
@@ -89,6 +93,11 @@ function rebuild() {
   } else {
     // 找不到封闭空间时，在建筑中部放一只(退化情况)
     state.bird = new Bird(VIEW_W / 2, VIEW_H / 2);
+  }
+
+  if (rooms.length > 0) {
+    const liquidRoomIndex = Math.floor(Math.random() * rooms.length);
+    state.liquid = createRoomLiquid(world, rooms.splice(liquidRoomIndex, 1)[0]);
   }
   state.blocks.push(...createRoomObstacles(world, rooms));
 
@@ -140,7 +149,7 @@ function smash(wx, wy) {
   }
   for (const b of doomed) destroyBlock(b);
 
-  for (const b of state.blocks) {
+  for (const b of [...state.blocks, ...state.liquid]) {
     const p = b.body.getPosition();
     const dx = p.x - wx;
     const dy = p.y - wy;
@@ -149,6 +158,7 @@ function smash(wx, wy) {
     const d = Math.sqrt(d2) || 0.001;
     const falloff = 1 - d / blastRadius;
     const speed = 1.4 + falloff * 5.6;
+    const flowBoost = b.kind === 'liquid' ? 2 : 1;
     const mass = b.body.getMass();
     if (
       d <= rotationRadius &&
@@ -157,13 +167,15 @@ function smash(wx, wy) {
       b.body.setFixedRotation(false);
     }
     b.body.applyLinearImpulse(
-      new Vec2((dx / d) * speed * mass, ((dy / d) + 0.28) * speed * mass),
+      new Vec2(
+        (dx / d) * speed * mass * flowBoost,
+        ((dy / d) + 0.28) * speed * mass * flowBoost
+      ),
       p,
       true
     );
     b.body.applyAngularImpulse((Math.random() - 0.5) * mass * 0.18 * falloff, true);
   }
-
   const sx = wx * PPM;
   const sy = (VIEW_TOP - wy) * PPM;
   particles.spawnBlast(sx, sy, blastRadius * PPM);
@@ -260,7 +272,7 @@ function frame(now) {
 
   let steps = 0;
   while (accumulator >= 1 / 60 && steps < 5) {
-    world.step(1 / 60, 8, 3);
+    world.step(1 / 60, 8, 4);
     accumulator -= 1 / 60;
     steps += 1;
   }
