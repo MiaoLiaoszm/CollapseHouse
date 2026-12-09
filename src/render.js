@@ -455,11 +455,6 @@ export class Renderer {
         for (let i = 0; i < n; i++) {
           g.drawImage(b.tex, -b.w / 2 + i * tileW, -b.h / 2, tileW, b.h);
         }
-      } else if (b.shape === 'column') {
-        // 单刚体立柱: 按柱段逐段绘制各自纹理, 与逐段拼接视觉一致
-        for (const s of b.segs) {
-          g.drawImage(s.tex, -b.w / 2, b.h / 2 - s.dy - s.h, b.w, s.h);
-        }
       } else if (b.shape === 'wall') {
         // 单刚体填充墙: 按 16×8 砖块平铺纹理, 与逐块堆砌视觉一致
         const tw = b.tileW;

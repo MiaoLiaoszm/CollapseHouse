@@ -1,7 +1,7 @@
 import { World, Vec2, Box } from 'planck';
 import { generateCity, PPM, VIEW_W, GROUND_Y } from './src/building.js';
 
-const KEYS = ['stoneL','stoneM','stoneS','brick','roofTri','roofTriS','pillarS','pillar','pillarTall','pillarHuge','halfRound'];
+const KEYS = ['stoneL','stoneM','stoneS','brick','roofTri','roofTriS','halfRound'];
 const MATS = ['stone','wood','glass','metal'];
 function fakeTextures() {
   const out = {};
@@ -11,7 +11,7 @@ function fakeTextures() {
   }
   for (const k of ['stoneL','stoneM','stoneS','brick']) out[k] = out.stone[k];
   out.roofTri = [null]; out.roofTriS = [null];
-  out.pillarS = [null]; out.pillar = [null]; out.pillarTall = [null]; out.pillarHuge = [null]; out.halfRound = [null];
+  out.halfRound = [null];
   return out;
 }
 function mulberry32(seed) {

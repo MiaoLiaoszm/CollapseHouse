@@ -1,7 +1,8 @@
 import { World, Vec2, Box } from 'planck';
+import assert from 'node:assert/strict';
 import { generateCity, PPM, VIEW_W, GROUND_Y } from './src/building.js';
 
-const KEYS = ['stoneL','stoneM','stoneS','brick','roofTri','roofTriS','pillarS','pillar','pillarTall','pillarHuge','halfRound'];
+const KEYS = ['stoneL','stoneM','stoneS','brick','roofTri','roofTriS','halfRound'];
 const MATS = ['stone','wood','glass','metal'];
 function fakeTextures() {
   const out = {};
@@ -11,7 +12,7 @@ function fakeTextures() {
   }
   for (const k of ['stoneL','stoneM','stoneS','brick']) out[k] = out.stone[k];
   out.roofTri = [null]; out.roofTriS = [null];
-  out.pillarS = [null]; out.pillar = [null]; out.pillarTall = [null]; out.pillarHuge = [null]; out.halfRound = [null];
+  out.halfRound = [null];
   return out;
 }
 
@@ -96,6 +97,8 @@ let totalTilted = 0;
 let totalBelow = 0;
 let worstTilt = 0;
 let awakeDrift = 0;
+let supportBlocksFound = false;
+let stackedSupportsFound = false;
 const runs = 40;
 const seedBase = 1000;
 for (let r = 0; r < runs; r++) {
@@ -105,6 +108,18 @@ for (let r = 0; r < runs; r++) {
   Math.random = rnd;
   const blocks = generateCity(world, fakeTextures());
   Math.random = origRandom;
+  assert.ok(!blocks.some((b) => b.shape === 'pillar'), 'Generated city should not use pillar shapes');
+  const supportBlocks = blocks.filter((b) => b.support);
+  supportBlocksFound ||= supportBlocks.length > 0;
+  assert.ok(supportBlocks.every((b) => b.shape === 'rect' && b.w === 16 && b.h === 8));
+  stackedSupportsFound ||= supportBlocks.some((a) => supportBlocks.some((b) => {
+    if (a === b) return false;
+    const pa = a.body.getPosition();
+    const pb = b.body.getPosition();
+    const sameX = Math.abs(pa.x - pb.x) * PPM < 1;
+    const stacked = Math.abs(Math.abs(pa.y - pb.y) * PPM - 8) < 1;
+    return sameX && stacked;
+  }));
 
   const s = analyze(world, blocks, `run ${r}`);
   totalFloating += s.floating;
@@ -118,5 +133,7 @@ for (let r = 0; r < runs; r++) {
   awakeDrift += w.floating + w.belowGround;
 }
 
+assert.ok(supportBlocksFound, 'Generated floors should have rigid-body supports');
+assert.ok(stackedSupportsFound, 'Some generated floors should use vertically stacked support blocks');
 console.log(`\nTOTAL across ${runs} runs (after generation): floating=${totalFloating} tilted=${totalTilted} belowGround=${totalBelow} worstTilt=${worstTilt.toFixed(3)}`);
 console.log(`TOTAL unstable after waking + 300 steps: ${awakeDrift}`);

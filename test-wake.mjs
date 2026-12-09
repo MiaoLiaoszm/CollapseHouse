@@ -1,7 +1,7 @@
 import { World, Vec2, Box } from 'planck';
 import { generateCity, PPM, VIEW_W, GROUND_Y } from './src/building.js';
 
-const KEYS = ['stoneL', 'stoneM', 'stoneS', 'brick', 'roofTri', 'roofTriS', 'pillarS', 'pillar', 'pillarTall', 'pillarHuge', 'halfRound'];
+const KEYS = ['stoneL', 'stoneM', 'stoneS', 'brick', 'roofTri', 'roofTriS', 'halfRound'];
 function fakeTextures() {
   const out = {};
   for (const m of ['stone', 'wood', 'glass', 'metal']) {
@@ -10,7 +10,7 @@ function fakeTextures() {
   }
   for (const k of ['stoneL', 'stoneM', 'stoneS', 'brick']) out[k] = out.stone[k];
   out.roofTri = [null]; out.roofTriS = [null];
-  out.pillarS = [null]; out.pillar = [null]; out.pillarTall = [null]; out.pillarHuge = [null]; out.halfRound = [null];
+  out.halfRound = [null];
   return out;
 }
 function mulberry32(seed) {
@@ -48,12 +48,12 @@ for (let r = 0; r < runs; r++) {
     const b = blocks[k];
     const p = b.body.getPosition();
     const bad = Math.abs(b.body.getAngle()) > 0.3 || (start[k].y - p.y) * PPM > 20;
-    if (Math.abs(b.body.getAngle()) > 0.3) { tilt++; if (b.shape === 'column') ct++; }
+    if (Math.abs(b.body.getAngle()) > 0.3) { tilt++; if (b.support) ct++; }
     if ((start[k].y - p.y) * PPM > 20) fallen++;
     if (bad) byKey[b.key] = (byKey[b.key] || 0) + 1;
   }
   totTilt += tilt; totFallen += fallen; colTilt += ct;
   if (tilt || fallen) seedBad++;
 }
-console.log(`VEL=${VEL}/${POS} seeds=${runs} seedsBad=${seedBad} tilted=${totTilt} fallen=${totFallen} columnTilted=${colTilt}`);
+console.log(`VEL=${VEL}/${POS} seeds=${runs} seedsBad=${seedBad} tilted=${totTilt} fallen=${totFallen} supportTilted=${colTilt}`);
 console.log('byKey:', JSON.stringify(byKey));

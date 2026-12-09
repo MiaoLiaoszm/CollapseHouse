@@ -162,7 +162,7 @@ function smash(wx, wy) {
     const mass = b.body.getMass();
     if (
       d <= rotationRadius &&
-      (b.shape === 'wall' || b.shape === 'beam' || b.shape === 'pillar')
+      (b.shape === 'wall' || b.shape === 'beam' || b.support)
     ) {
       b.body.setFixedRotation(false);
     }

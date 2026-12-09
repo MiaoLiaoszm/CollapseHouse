@@ -28,17 +28,6 @@ const ROOF = {
   outline:'#26190b',
 };
 
-const PILLAR = {
-  capitalLight: '#d4c8a0',
-  capitalBase:  '#b8a878',
-  shaftLight:   '#c4b890',
-  shaftBase:    '#a89868',
-  shaftShadow:  '#806e48',
-  baseLight:    '#b8a878',
-  baseDark:     '#806e48',
-  outline:      '#3a2e1a',
-};
-
 const BRICK = {
   mortar: '#7a5c44',
   red1:   '#e87d6b',
@@ -59,13 +48,9 @@ export const BLOCK_TYPES = {
   // 三角形屋顶石材 — 等腰直角三角形, 两条直角边 32px
   roofTri:    { w: 32, h: 32, density: 1.1,  friction: 0.7, shape: 'triangle' },
   roofTriS:   { w: 24, h: 24, density: 1.0,  friction: 0.7, shape: 'triangle' },
-  // 柱子 — 竖向支撑构件, 更细长规格: 短(28) / 中(48) / 长(72) / 特长(96)
-  pillarS:    { w: 4,  h: 28, density: 1.3,  friction: 0.75, shape: 'pillar' },
-  pillar:     { w: 4,  h: 48, density: 1.3,  friction: 0.75, shape: 'pillar' },
-  pillarTall: { w: 4,  h: 72, density: 1.3,  friction: 0.75, shape: 'pillar' },
-  pillarHuge: { w: 4,  h: 96, density: 1.3,  friction: 0.75, shape: 'pillar' },
   // 半圆拱形 — 可作圆拱屋顶或装饰, 提升建筑形状多样性
   halfRound:  { w: 32, h: 16, density: 1.1,  friction: 0.7,  shape: 'halfRound' },
+  roofTrap:   { w: 32, h: 16, density: 1.1,  friction: 0.7,  shape: 'trapezoid' },
 };
 
 /* ── 材质系统 (参考愤怒的小鸟) ──
@@ -96,16 +81,13 @@ export const CHIP_COLORS = {
   brick:     ['#e87d6b', '#d06554', '#8a3a29', '#f0a588'],
   roofTri:   [ROOF.light, ROOF.base, ROOF.mid, ROOF.shadow],
   roofTriS:  [ROOF.light, ROOF.base, ROOF.mid, ROOF.shadow],
-  pillarS:    [PILLAR.shaftLight, PILLAR.shaftBase, PILLAR.shaftShadow, PILLAR.capitalLight],
-  pillar:     [PILLAR.shaftLight, PILLAR.shaftBase, PILLAR.shaftShadow, PILLAR.capitalLight],
-  pillarTall:[PILLAR.shaftLight, PILLAR.shaftBase, PILLAR.shaftShadow, PILLAR.capitalLight],
-  pillarHuge:[PILLAR.shaftLight, PILLAR.shaftBase, PILLAR.shaftShadow, PILLAR.capitalLight],
   halfRound: [ROOF.light, ROOF.base, ROOF.mid, ROOF.shadow],
+  roofTrap:  [ROOF.light, ROOF.base, ROOF.mid, ROOF.shadow],
 };
 
 const SEEDS = {
   stoneL: 11, stoneM: 23, stoneS: 37, brick: 51,
-  roofTri: 71, roofTriS: 83, pillarS: 89, pillar: 97, pillarTall: 113, pillarHuge: 127, halfRound: 101,
+  roofTri: 71, roofTriS: 83, halfRound: 101, roofTrap: 131,
 };
 
 /* ────────────────  伪随机数  ──────────────── */
@@ -442,98 +424,45 @@ function makeHalfRoundTexture(size, seed) {
   return canvas;
 }
 
-/* ────────────────  柱子纹理  ──────────────── */
-
-function makePillarTexture(w, h, seed) {
+function makeTrapezoidRoofTexture(w, h, seed) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const g = canvas.getContext('2d');
   const rnd = mulberry32(seed);
+  const inset = Math.floor(w / 4);
 
-  g.clearRect(0, 0, w, h);
+  for (let py = 0; py < h; py++) {
+    const rowInset = Math.round(inset * (1 - py / (h - 1)));
+    const left = rowInset;
+    const right = w - rowInset;
+    let color;
+    if (py < h * 0.25) color = ROOF.light;
+    else if (py < h * 0.55) color = ROOF.base;
+    else if (py < h * 0.8) color = ROOF.mid;
+    else color = ROOF.shadow;
 
-  // 柱子分三段: 柱头(capital) → 柱身(shaft) → 柱础(base)
-  const capitalH = Math.max(3, Math.round(h * 0.12));
-  const baseH = Math.max(3, Math.round(h * 0.1));
-  const shaftY0 = capitalH;
-  const shaftY1 = h - baseH;
-
-  // ── 柱头 ──
-  // 柱头略宽, 有层次
-  const capW = w;
-  for (let py = 0; py < capitalH; py++) {
-    const t = py / capitalH; // 0 顶 → 1 底
-    for (let px = 0; px < w; px++) {
-      const edge = px === 0 || px === w - 1;
-      let color;
-      if (py < 2)       color = PILLAR.capitalLight;
-      else if (py === capitalH - 1) color = PILLAR.capitalBase;
-      else              color = t < 0.5 ? PILLAR.capitalLight : PILLAR.capitalBase;
-      if (edge) color = PILLAR.outline;
+    for (let px = left; px < right; px++) {
       g.fillStyle = color;
       g.fillRect(px, py, 1, 1);
+      if (py % 4 === 3) {
+        g.fillStyle = ROOF.dark;
+        g.globalAlpha = 0.5;
+        g.fillRect(px, py, 1, 1);
+        g.globalAlpha = 1;
+      } else if (rnd() < 0.06) {
+        g.fillStyle = rnd() < 0.5 ? ROOF.dark : ROOF.light;
+        g.fillRect(px, py, 1, 1);
+      }
     }
+
+    g.fillStyle = ROOF.outline;
+    g.fillRect(left, py, 1, 1);
+    g.fillRect(right - 1, py, 1, 1);
   }
-  // 柱头装饰线
-  g.fillStyle = PILLAR.shaftShadow;
-  g.fillRect(0, capitalH - 2, w, 1);
-
-  // ── 柱身 ──
-  // 细柱子(w=6): 左1px高光, 右1px阴影, 中间2px基色
-  // 粗柱子(w>=12): 左3px高光区, 右3px阴影区
-  const lightMax = w <= 8 ? 1 : 2;
-  const shadowMin = w - 1 - lightMax;
-  for (let py = shaftY0; py < shaftY1; py++) {
-    for (let px = 0; px < w; px++) {
-      const edge = px === 0 || px === w - 1;
-      const nearLeft = px <= lightMax;
-      const nearRight = px >= shadowMin;
-
-      let color;
-      if (edge) color = PILLAR.outline;
-      else if (nearLeft) color = PILLAR.shaftLight;
-      else if (nearRight) color = PILLAR.shaftShadow;
-      else color = PILLAR.shaftBase;
-
-      g.fillStyle = color;
-      g.fillRect(px, py, 1, 1);
-    }
-  }
-
-  // 柱身竖纹(fluuting)
-  const grooveX = Math.floor(w / 2);
-  for (let py = shaftY0 + 2; py < shaftY1 - 2; py += 3) {
-    g.fillStyle = PILLAR.shaftShadow;
-    g.globalAlpha = 0.35;
-    g.fillRect(grooveX, py, 1, 2);
-    g.globalAlpha = 1;
-  }
-
-  // ── 柱础 ──
-  for (let py = shaftY1; py < h; py++) {
-    for (let px = 0; px < w; px++) {
-      const edge = px === 0 || px === w - 1;
-      const t = (py - shaftY1) / baseH;
-      let color;
-      if (edge) color = PILLAR.outline;
-      else if (t < 0.3) color = PILLAR.baseLight;
-      else color = PILLAR.baseDark;
-      g.fillStyle = color;
-      g.fillRect(px, py, 1, 1);
-    }
-  }
-  // 柱础顶线
-  g.fillStyle = PILLAR.outline;
-  g.fillRect(0, shaftY1, w, 1);
-
-  // 外描边
-  g.fillStyle = PILLAR.outline;
-  g.fillRect(0, 0, w, 1);
+  g.fillStyle = ROOF.outline;
+  g.fillRect(inset, 0, w - inset * 2, 1);
   g.fillRect(0, h - 1, w, 1);
-  g.fillRect(0, 0, 1, h);
-  g.fillRect(w - 1, 0, 1, h);
-
   return canvas;
 }
 
@@ -567,36 +496,21 @@ export function createTextures() {
     makeTriangleRoofTexture(24, SEEDS.roofTriS + i * 83)
   );
 
-  out.pillarS = [0, 1, 2].map((i) =>
-    makePillarTexture(4, BLOCK_TYPES.pillarS.h, SEEDS.pillarS + i * 67)
-  );
-
-  out.pillar = [0, 1, 2].map((i) =>
-    makePillarTexture(4, BLOCK_TYPES.pillar.h, SEEDS.pillar + i * 89)
-  );
-
-  out.pillarTall = [0, 1, 2].map((i) =>
-    makePillarTexture(4, BLOCK_TYPES.pillarTall.h, SEEDS.pillarTall + i * 91)
-  );
-
-  out.pillarHuge = [0, 1, 2].map((i) =>
-    makePillarTexture(4, BLOCK_TYPES.pillarHuge.h, SEEDS.pillarHuge + i * 93)
-  );
-
   out.halfRound = [0, 1, 2].map((i) =>
     makeHalfRoundTexture(32, SEEDS.halfRound + i * 107)
   );
 
-  // 将屋顶/立柱/半圆等几何纹理补全到每种材质分组中，
+  out.roofTrap = [0, 1, 2].map((i) =>
+    makeTrapezoidRoofTexture(BLOCK_TYPES.roofTrap.w, BLOCK_TYPES.roofTrap.h, SEEDS.roofTrap + i * 109)
+  );
+
+  // 将屋顶/半圆等几何纹理补全到每种材质分组中，
   // 避免按材质查找时回退到默认方块纹理导致构件贴图错位、看起来悬空
   for (const mat of MATERIAL_KEYS) {
     out[mat].roofTri = out.roofTri;
     out[mat].roofTriS = out.roofTriS;
-    out[mat].pillarS = out.pillarS;
-    out[mat].pillar = out.pillar;
-    out[mat].pillarTall = out.pillarTall;
-    out[mat].pillarHuge = out.pillarHuge;
     out[mat].halfRound = out.halfRound;
+    out[mat].roofTrap = out.roofTrap;
   }
 
   return out;
@@ -632,6 +546,18 @@ function makeHalfRoundVertices(w, h) {
     verts.push(new Vec2(r * Math.cos(theta), cy + r * Math.sin(theta)));
   }
   return verts;
+}
+
+function makeTrapezoidVertices(w, h) {
+  const hw = w / 2 / PPM;
+  const hh = h / 2 / PPM;
+  const inset = w / 4 / PPM;
+  return [
+    new Vec2(-hw, -hh),
+    new Vec2(hw, -hh),
+    new Vec2(hw - inset, hh),
+    new Vec2(-hw + inset, hh),
+  ];
 }
 
 function addBlock(world, textures, blocks, o, rnd, material = 'stone') {
@@ -678,6 +604,13 @@ function addBlock(world, textures, blocks, o, rnd, material = 'stone') {
       friction: mat.friction,
       restitution: mat.restitution,
     });
+  } else if (def.shape === 'trapezoid') {
+    body.createFixture({
+      shape: Polygon(makeTrapezoidVertices(w, h)),
+      density: mat.density,
+      friction: mat.friction,
+      restitution: mat.restitution,
+    });
   } else {
     body.createFixture({
       shape: Box(w / 2 / PPM, h / 2 / PPM),
@@ -698,6 +631,7 @@ function addBlock(world, textures, blocks, o, rnd, material = 'stone') {
     shape: def.shape || 'rect',
     material,
     tex: variants[Math.floor(rnd() * variants.length)],
+    support: o.support || false,
     deco: o.deco || null,
     flipX: o.flipX || false,
   });
@@ -706,23 +640,26 @@ function addBlock(world, textures, blocks, o, rnd, material = 'stone') {
 /* ────────────────  建筑生成逻辑  ──────────────── */
 /*
  * 单幢建筑 — 由多个独立空间模块组合而成:
- *   - 利用长(pillarTall 72) / 中(pillar 48) / 短(pillarS 28) 三种柱子
- *     搭建不同高度的独立空间
- *   - A形结构: 外侧高柱 + 中间矮柱 + 三角屋顶, 形成A字轮廓
- *   - X形结构: 宽窄交替的多层空间, 柱子在不同高度交错, 形成X视觉
- *   - 每个模块自下而上: 地面 → 立柱 → 柱间砖墙(可选) → 横梁/屋顶
- *   - 所有柱子垂直站立在地面或水平支撑面上, 保证静力平衡
+ *   - 利用石块刚体堆叠搭建不同高度的独立空间
+ *   - A形结构: 外侧高支撑 + 中间矮支撑 + 三角屋顶, 形成A字轮廓
+ *   - X形结构: 宽窄交替的多层空间, 支撑在不同高度交错, 形成X视觉
+ *   - 每个模块自下而上: 地面 → 块状支撑 → 柱间砖墙(可选) → 横梁/屋顶
+ *   - 所有支撑由独立刚体自下而上堆叠, 保证楼层载荷能够传递到地面
  */
 
-/* ── 柱子尺寸常量 ── */
-const PW = 8; // 柱宽(像素): 比默认 4 更粗, 让高柱更稳, 不易在沉降中倒伏, 有助于保持 3/4 高度
-const TALL_H = BLOCK_TYPES.pillarTall.h; // 72
-const MID_H = BLOCK_TYPES.pillar.h; // 48
-const SHORT_H = BLOCK_TYPES.pillarS.h; // 28
-const HUGE_H = BLOCK_TYPES.pillarHuge.h; // 96
+/* ── 楼层支撑尺寸 ── */
+const PW = BLOCK_TYPES.brick.w;
+const TALL_H = 72;
+const MID_H = 48;
+const SHORT_H = 28;
+const HUGE_H = 96;
 
 /* ── 屋顶生成 ── */
 function buildRoof(world, textures, blocks, baseX, wPx, topY, rnd, style = 0, material = 'stone') {
+  if (rnd() < 0.2) {
+    buildTrapezoidRoof(world, textures, blocks, baseX, wPx, topY, rnd, material);
+    return;
+  }
   const halfRoundChance = style === 1 ? 0.75 : style === 2 ? 0.15 : 0.35;
   if (rnd() < halfRoundChance) {
     buildHalfRoundRoof(world, textures, blocks, baseX, wPx, topY, rnd, material);
@@ -761,6 +698,28 @@ function buildRoof(world, textures, blocks, baseX, wPx, topY, rnd, style = 0, ma
   }
 }
 
+function buildTrapezoidRoof(world, textures, blocks, baseX, wPx, topY, rnd, material = 'stone') {
+  const tileW = BLOCK_TYPES.roofTrap.w;
+  const tileH = BLOCK_TYPES.roofTrap.h;
+  const gap = 1;
+  const maxTiles = Math.max(1, Math.floor((wPx + gap) / (tileW + gap)));
+  const nTiles = Math.max(1, Math.min(maxTiles, Math.round(wPx / tileW) - (rnd() < 0.5 ? 1 : 0)));
+  const totalW = nTiles * tileW + (nTiles - 1) * gap;
+  let x = Math.round((wPx - totalW) / 2);
+
+  for (let i = 0; i < nTiles; i++) {
+    addBlock(world, textures, blocks, {
+      key: 'roofTrap',
+      baseX,
+      xRel: x,
+      yPx: topY,
+      w: tileW,
+      h: tileH,
+    }, rnd, material);
+    x += tileW + gap;
+  }
+}
+
 function buildHalfRoundRoof(world, textures, blocks, baseX, wPx, topY, rnd, material = 'stone') {
   const halfW = BLOCK_TYPES.halfRound.w; // 32
   const halfH = BLOCK_TYPES.halfRound.h; // 16
@@ -791,48 +750,26 @@ function buildHalfRoundRoof(world, textures, blocks, baseX, wPx, topY, rnd, mate
   }
 }
 
-/* ── 立柱生成 ──
- * 在 baseX+offset 处, 从 yBase 开始向上堆叠柱段, 总高 wallTop.
- * 用给定 segKey 决定柱子类型(长/中/短), 不够高时补一段短柱.
+/* ── 楼层支撑生成 ──
+ * 使用与砖墙相同的独立砖块刚体逐块堆叠, 避免细长柱体悬空或失稳。
  */
-function buildColumn(world, textures, blocks, baseX, xRel, yBase, wallTop, segKey, rnd, material = 'stone') {
-  let remaining = wallTop;
-  let y = yBase;
-  const segs = [];
+function buildColumn(world, textures, blocks, baseX, xRel, yBase, height, rnd, material = 'stone') {
+  const blockType = BLOCK_TYPES.brick;
+  const count = Math.ceil(height / blockType.h);
 
-  while (remaining > 0) {
-    // 当前段: 优先用 segKey, 若剩余高度不够则切换到更短的柱子
-    let curKey = segKey;
-    let curH = BLOCK_TYPES[curKey].h;
-    if (curH > remaining) {
-      if (remaining >= MID_H) { curKey = 'pillar'; curH = MID_H; }
-      else if (remaining >= SHORT_H) { curKey = 'pillarS'; curH = SHORT_H; }
-      else {
-        // 剩余空间极小, 仍用最短柱段, 允许总高略超过 wallTop 以保证最小高度要求
-        curKey = 'pillarS';
-        curH = SHORT_H;
-      }
-    }
-
-    segs.push({ key: curKey, h: curH, dy: y - yBase });
-    y += curH;
-    remaining = wallTop - (y - yBase);
-  }
-
-  for (const seg of segs) {
+  for (let i = 0; i < count; i++) {
     addBlock(world, textures, blocks, {
-      key: seg.key,
+      key: 'brick',
       baseX,
       xRel,
-      yPx: yBase + seg.dy,
-      w: PW,
-      h: seg.h,
+      yPx: yBase + i * blockType.h,
+      w: blockType.w,
+      h: blockType.h,
+      support: true,
     }, rnd, material);
   }
 
-  // 返回柱子的实际柱顶绝对坐标(可能因柱段固定长度而略高于 wallTop),
-  // 供上层横梁/屋顶对齐到真实支撑面, 避免悬空或互相穿插。
-  return y;
+  return yBase + count * blockType.h;
 }
 
 /* ── 分块填充墙 ──
@@ -904,7 +841,7 @@ function addWall(world, textures, blocks, o, rnd, material = 'stone') {
  */
 function buildFill(world, textures, blocks, baseX, fillLeft, fillRight, yPx, hPx, rnd, material = 'stone') {
   const t = BLOCK_TYPES.brick;
-  // 与两侧柱子留 1px 缝隙: 墙若紧贴柱侧面, 水平接触会把柱子横向推倒
+  // 与两侧支撑留 1px 缝隙: 墙若紧贴支撑侧面, 水平接触会把支撑横向推倒
   const inset = 1;
   const cols = Math.floor((fillRight - fillLeft - inset * 2) / t.w);
   const rows = Math.floor(hPx / t.h);
@@ -922,7 +859,7 @@ function buildFill(world, textures, blocks, baseX, fillLeft, fillRight, yPx, hPx
 /* ── 横梁/过梁 ──
  * 关键物理修正: 横梁跨越柱间空隙时, 若由一块块独立石块拼接, 中间石块
  * 下方没有任何支撑, 会在重力作用下整体坠落(即"悬空物件")。
- * 因此这里把整根横梁生成为一个刚体(单一 Box), 由两端柱子承托, 形成
+ * 因此这里把整根横梁生成为一个刚体(单一 Box), 由两端支撑承托, 形成
  * 真正的梁。渲染时仍按 stoneS 纹理平铺, 视觉与原来一致。
  */
 function buildLintel(world, textures, blocks, baseX, leftX, rightX, topY, rnd, material = 'stone') {
@@ -940,7 +877,7 @@ function buildLintel(world, textures, blocks, baseX, leftX, rightX, topY, rnd, m
 }
 
 /* ── 单刚体横梁 ──
- * 整根横梁是一个动态刚体, 底部与柱子顶面精确贴合, 由两端柱子承托。
+ * 整根横梁是一个动态刚体, 底部与支撑顶面精确贴合, 由两端支撑承托。
  * 渲染时按 tileW 平铺纹理。
  */
 function addBeam(world, textures, blocks, o, rnd, material = 'stone') {
@@ -985,7 +922,7 @@ function addBeam(world, textures, blocks, o, rnd, material = 'stone') {
 }
 
 /* ── A形结构模块 ──
- * 外侧两根长柱(pillarTall 72) + 中间一组矮柱(pillarS 28),
+ * 外侧两组高支撑 + 中间一组矮支撑,
  * 矮柱上铺横梁, 长柱顶架三角屋顶 → A字轮廓
  * 砖墙从地面一直铺到长柱顶(保证每块砖都有下层支撑),
  * 矮柱前方留出门洞(矮柱区域 0~28 高度不铺砖)
@@ -998,15 +935,15 @@ function moduleAShape(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mat
   const lintelH = BLOCK_TYPES.stoneS.h; // 12 实际石块横梁高
 
   // 左外柱(承重柱用外层材质), 记录实际柱顶高度
-  const outerTopL = buildColumn(world, textures, blocks, baseX, 0, 0, outerH, 'pillarTall', rnd, colOuter);
+  const outerTopL = buildColumn(world, textures, blocks, baseX, 0, 0, outerH, rnd, colOuter);
   // 右外柱
-  const outerTopR = buildColumn(world, textures, blocks, baseX, wPx - PW, 0, outerH, 'pillarTall', rnd, colOuter);
+  const outerTopR = buildColumn(world, textures, blocks, baseX, wPx - PW, 0, outerH, rnd, colOuter);
   const outerTop = Math.max(outerTopL, outerTopR);
 
   // 中间矮柱: 1根, 居中, 对齐到砖宽倍数(独立矮柱, 顶部自由)
   const midSpace = wPx - 2 * PW;
   const midX = Math.round(midSpace / 2 / 16) * 16 + PW;
-  buildColumn(world, textures, blocks, baseX, midX, 0, innerH, 'pillarS', rnd, colInner);
+  buildColumn(world, textures, blocks, baseX, midX, 0, innerH, rnd, colInner);
 
   // 顶横梁: 整根单刚体, 架在左右外柱真实柱顶上
   buildLintel(world, textures, blocks, baseX, 0, wPx, outerTop, rnd, roof);
@@ -1026,7 +963,7 @@ function moduleAShape(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mat
 }
 
 /* ── X形结构模块 ──
- * 下层宽(用中柱 pillar 48), 上层窄(用短柱 pillarS 28),
+ * 下层宽, 上层窄,
  * 下层横梁兼作上层地面, 形成X交叉视觉
  * 下层: 左右中柱 + 砖墙(地面到柱顶) + 横梁
  * 上层: 在下层横梁顶面上, 内收位置立短柱 + 小屋顶
@@ -1039,8 +976,8 @@ function moduleXShape(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mat
   const lintelH = BLOCK_TYPES.stoneS.h; // 12 实际石块横梁高
 
   // ── 下层 ──
-  const lowerTopL = buildColumn(world, textures, blocks, baseX, 0, 0, lowerH, 'pillar', rnd, colOuter);
-  const lowerTopR = buildColumn(world, textures, blocks, baseX, wPx - PW, 0, lowerH, 'pillar', rnd, colOuter);
+  const lowerTopL = buildColumn(world, textures, blocks, baseX, 0, 0, lowerH, rnd, colOuter);
+  const lowerTopR = buildColumn(world, textures, blocks, baseX, wPx - PW, 0, lowerH, rnd, colOuter);
   const lowerTop = Math.max(lowerTopL, lowerTopR);
 
   // 下层填充墙: 在左右中柱内侧, 从地面铺到下层高度的 60%, 占满柱间大部分,
@@ -1065,8 +1002,8 @@ function moduleXShape(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mat
   const upperW = upperRight - upperLeft + PW;
 
   // 上层左右短柱(站在下层横梁顶面), 记录实际柱顶
-  const upperTopL = buildColumn(world, textures, blocks, baseX, upperLeft, floorY, upperH, 'pillarS', rnd, colInner);
-  const upperTopR = buildColumn(world, textures, blocks, baseX, upperRight, floorY, upperH, 'pillarS', rnd, colInner);
+  const upperTopL = buildColumn(world, textures, blocks, baseX, upperLeft, floorY, upperH, rnd, colInner);
+  const upperTopR = buildColumn(world, textures, blocks, baseX, upperRight, floorY, upperH, rnd, colInner);
   const upperTop = Math.max(upperTopL, upperTopR);
 
   // 上层填充墙: 在上层短柱内侧, 从上层地面铺到上层高度的 60%.
@@ -1086,8 +1023,8 @@ function moduleXShape(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mat
 }
 
 /* ── 多层塔结构模块 ──
- * 用长柱(pillarTall)做主承重, 中间分段填充独立空间:
- *   底层: 长柱到全高, 砖墙填充下半部分
+ * 用刚体块堆叠做主承重, 中间分段填充独立空间:
+ *   底层: 支撑块堆到全高, 砖墙填充下半部分
  *   中层: 横梁分隔, 上半部分形成独立空间
  *   顶部: 三角屋顶
  */
@@ -1098,8 +1035,8 @@ function moduleTower(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mats
   const lintelH = BLOCK_TYPES.stoneS.h; // 12 实际石块横梁高
 
   // 左右长柱(承重柱用外层材质), 记录实际柱顶
-  const topL = buildColumn(world, textures, blocks, baseX, 0, 0, fullH, 'pillarTall', rnd, colOuter);
-  const topR = buildColumn(world, textures, blocks, baseX, wPx - PW, 0, fullH, 'pillarTall', rnd, colOuter);
+  const topL = buildColumn(world, textures, blocks, baseX, 0, 0, fullH, rnd, colOuter);
+  const topR = buildColumn(world, textures, blocks, baseX, wPx - PW, 0, fullH, rnd, colOuter);
   const top = Math.max(topL, topR);
 
   // 底层填充墙: 在左右长柱内侧, 从地面铺到主柱高度的 60%, 占满两侧柱间,
@@ -1132,13 +1069,13 @@ function moduleDoubleA(world, textures, blocks, baseX, wPx, rnd, minHeightPx, ma
   const lintelH = BLOCK_TYPES.stoneS.h; // 12 实际石块横梁高
 
   // 底层左右中柱(承重柱用外层材质), 记录实际柱顶
-  const lowerTopL = buildColumn(world, textures, blocks, baseX, 0, 0, lowerH, 'pillar', rnd, colOuter);
-  const lowerTopR = buildColumn(world, textures, blocks, baseX, wPx - PW, 0, lowerH, 'pillar', rnd, colOuter);
+  const lowerTopL = buildColumn(world, textures, blocks, baseX, 0, 0, lowerH, rnd, colOuter);
+  const lowerTopR = buildColumn(world, textures, blocks, baseX, wPx - PW, 0, lowerH, rnd, colOuter);
   const lowerTop = Math.max(lowerTopL, lowerTopR);
 
   // 底层中间短柱(独立矮柱, 顶部自由)
   const midX = Math.round((wPx - PW) / 2 / 16) * 16;
-  buildColumn(world, textures, blocks, baseX, midX, 0, upperShortH, 'pillarS', rnd, colInner);
+  buildColumn(world, textures, blocks, baseX, midX, 0, upperShortH, rnd, colInner);
 
   // 底层填充墙: 在左右中柱内侧到中间短柱之间, 从地面铺到底层高度的 60%,
   // 分隔出底层左右两个独立空间, 中间保持开放.
@@ -1161,14 +1098,14 @@ function moduleDoubleA(world, textures, blocks, baseX, wPx, rnd, minHeightPx, ma
   const uW = uRight - uLeft + PW;
 
   // 上层左右中柱(站在底层横梁顶面), 记录实际柱顶
-  const uTopL = buildColumn(world, textures, blocks, baseX, uLeft, floorY, upperTallH, 'pillar', rnd, colOuter);
-  const uTopR = buildColumn(world, textures, blocks, baseX, uRight, floorY, upperTallH, 'pillar', rnd, colOuter);
+  const uTopL = buildColumn(world, textures, blocks, baseX, uLeft, floorY, upperTallH, rnd, colOuter);
+  const uTopR = buildColumn(world, textures, blocks, baseX, uRight, floorY, upperTallH, rnd, colOuter);
   const uTop = Math.max(uTopL, uTopR);
 
   // 上层中间短柱
   const uMidX = uLeft + Math.round((uRight - uLeft) / 2 / 16) * 16;
   if (uMidX > uLeft + PW && uMidX < uRight) {
-    buildColumn(world, textures, blocks, baseX, uMidX, floorY, upperShortH, 'pillarS', rnd, colInner);
+    buildColumn(world, textures, blocks, baseX, uMidX, floorY, upperShortH, rnd, colInner);
     // 上层填充墙: 仅在上层短柱两侧, 从上层地面铺到上层高度的 60%.
     const upperWallH = Math.round(upperTallH * 0.6);
     const upperGap = uRight - uLeft - 2 * PW;
@@ -1192,15 +1129,15 @@ function moduleDoubleA(world, textures, blocks, baseX, wPx, rnd, minHeightPx, ma
 }
 
 /* ── Arcade 拱廊列柱厅 ──
- * 一排等距细柱 + 贯通横梁 + 屋顶, 下方全留空形成长条通道(独立空间),
- * 两端砖墙封口形成两个小房间。柱子皆站在地面 y=0 上。
+ * 一排等距块状支撑 + 贯通横梁 + 屋顶, 下方全留空形成长条通道(独立空间),
+ * 两端砖墙封口形成两个小房间。支撑皆站在地面 y=0 上。
  */
 function moduleArcade(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mats) {
   const { colOuter, colInner, wall, roof } = mats;
-  const colH = Math.max(MID_H, minHeightPx); // 柱子至少 202px
+  const colH = Math.max(MID_H, minHeightPx); // 支撑至少 202px
   const lintelH = BLOCK_TYPES.stoneS.h; // 12 实际石块横梁高
 
-  // 3~5 根柱子, 等距布置, 位置对齐到 16px 砖宽
+  // 3~5 组支撑, 等距布置, 位置对齐到 16px 砖宽
   const nCols = 3 + Math.floor(rnd() * 3);
   const span = wPx - 2 * PW;
   const step = span / (nCols - 1);
@@ -1210,7 +1147,7 @@ function moduleArcade(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mat
   for (let i = 0; i < nCols; i++) {
     const xRel = Math.round(i * step / 16) * 16;
     colXs.push(xRel);
-    const t = buildColumn(world, textures, blocks, baseX, xRel, 0, colH, 'pillar', rnd, colOuter);
+    const t = buildColumn(world, textures, blocks, baseX, xRel, 0, colH, rnd, colOuter);
     if (i === 0) colTop = t;
     else colTop = Math.max(colTop, t);
   }
@@ -1235,19 +1172,19 @@ function moduleArcade(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mat
 }
 
 /* ── Gatehouse 门楼 ──
- * 左右两根特长柱撑起下层大门空间(独立通道), 上层在门梁顶面再建
- * 短柱+横梁+砖房+屋顶, 形成上层厅堂与两侧小室。全部柱子站在
+ * 左右两组高支撑撑起下层大门空间(独立通道), 上层在门梁顶面再建
+ * 支撑块+横梁+砖房+屋顶, 形成上层厅堂与两侧小室。支撑站在
  * 地面或下层横梁顶面上, 保证静力平衡。
  */
 function moduleGatehouse(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mats) {
   const { colOuter, colInner, wall, roof } = mats;
-  const gateH = Math.max(HUGE_H, minHeightPx * 0.6); // 下层立柱至少约 120px
+  const gateH = Math.max(HUGE_H, minHeightPx * 0.6); // 下层支撑至少约 120px
   const lintelH = BLOCK_TYPES.stoneS.h; // 12 实际石块横梁高
-  const upperH = Math.max(MID_H, minHeightPx * 0.3); // 上层立柱至少约 60px
+  const upperH = Math.max(MID_H, minHeightPx * 0.3); // 上层支撑至少约 60px
 
   // 左右特长柱站在地面, 构成下层大门, 记录实际柱顶
-  const gateTopL = buildColumn(world, textures, blocks, baseX, 0, 0, gateH, 'pillarHuge', rnd, colOuter);
-  const gateTopR = buildColumn(world, textures, blocks, baseX, wPx - PW, 0, gateH, 'pillarHuge', rnd, colOuter);
+  const gateTopL = buildColumn(world, textures, blocks, baseX, 0, 0, gateH, rnd, colOuter);
+  const gateTopR = buildColumn(world, textures, blocks, baseX, wPx - PW, 0, gateH, rnd, colOuter);
   const gateTop = Math.max(gateTopL, gateTopR);
 
   // 下层填充墙: 在两端特长柱内侧, 从地面铺到下层高度的 50%, 分隔出下层左右两个独立侧厅,
@@ -1263,9 +1200,9 @@ function moduleGatehouse(world, textures, blocks, baseX, wPx, rnd, minHeightPx, 
   buildLintel(world, textures, blocks, baseX, 0, wPx, gateTop, rnd, wall);
   const upperTop = gateTop + lintelH; // 下层门梁顶面 = 上层地面
 
-  // 上层: 两端短柱站在下层门梁顶面, 中间留大厅空间, 记录实际柱顶
-  const upTopL = buildColumn(world, textures, blocks, baseX, PW, upperTop, upperH, 'pillarS', rnd, colInner);
-  const upTopR = buildColumn(world, textures, blocks, baseX, wPx - 2 * PW, upperTop, upperH, 'pillarS', rnd, colInner);
+  // 上层: 两端支撑站在下层门梁顶面, 中间留大厅空间, 记录实际柱顶
+  const upTopL = buildColumn(world, textures, blocks, baseX, PW, upperTop, upperH, rnd, colInner);
+  const upTopR = buildColumn(world, textures, blocks, baseX, wPx - 2 * PW, upperTop, upperH, rnd, colInner);
   const upTop = Math.max(upTopL, upTopR);
 
   // 上层横梁: 整根单刚体, 跨越整个建筑宽度(架在两根短柱顶), 支撑整个屋顶
@@ -1285,19 +1222,19 @@ function moduleGatehouse(world, textures, blocks, baseX, wPx, rnd, minHeightPx, 
 }
 
 /* ── Cross 十字厅 ──
- * 左右主长柱 + 中间两根短柱, 将内部切分为左/中/右 三个独立垂直空间,
- * 贯通长梁锁定顶部, 屋顶压在主柱与横梁上。中间短柱顶面以下留空,
+ * 左右主支撑 + 中间两组矮支撑, 将内部切分为左/中/右 三个独立垂直空间,
+ * 贯通长梁锁定顶部, 屋顶压在主支撑与横梁上。中间短支撑顶面以下留空,
  * 形成中厅通高空间, 两侧由短柱+砖墙分隔出侧厅。
  */
 function moduleCross(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mats) {
   const { colOuter, colInner, wall, roof } = mats;
-  const colH = Math.max(TALL_H, minHeightPx); // 主柱至少 202px
+  const colH = Math.max(TALL_H, minHeightPx); // 主支撑至少 202px
   const lintelH = BLOCK_TYPES.stoneS.h; // 12 实际石块横梁高
   const midColH = Math.max(SHORT_H, minHeightPx * 0.25); // 中柱至少约 50px
 
   // 左右主长柱站在地面, 记录实际柱顶
-  const topL = buildColumn(world, textures, blocks, baseX, 0, 0, colH, 'pillarTall', rnd, colOuter);
-  const topR = buildColumn(world, textures, blocks, baseX, wPx - PW, 0, colH, 'pillarTall', rnd, colOuter);
+  const topL = buildColumn(world, textures, blocks, baseX, 0, 0, colH, rnd, colOuter);
+  const topR = buildColumn(world, textures, blocks, baseX, wPx - PW, 0, colH, rnd, colOuter);
   const top = Math.max(topL, topR);
 
   // 中间两根短柱, 将大空间切分为三列独立空间(独立矮柱, 顶部自由)
@@ -1306,8 +1243,8 @@ function moduleCross(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mats
   const m2 = PW + Math.round(gap * 0.66 / 16) * 16;
   const hasMid = m2 > m1 + PW;
   if (hasMid) {
-    buildColumn(world, textures, blocks, baseX, m1, 0, midColH, 'pillarS', rnd, colInner);
-    buildColumn(world, textures, blocks, baseX, m2, 0, midColH, 'pillarS', rnd, colInner);
+    buildColumn(world, textures, blocks, baseX, m1, 0, midColH, rnd, colInner);
+    buildColumn(world, textures, blocks, baseX, m2, 0, midColH, rnd, colInner);
   }
 
   // 主横梁: 整根单刚体, 贯通左右主柱真实柱顶, 锁定整个顶部
@@ -1337,24 +1274,114 @@ function moduleCross(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mats
 }
 
 /* ── 多层蜂巢救援楼 ──
- * 四列三层共十二间独立小室。薄玻璃隔墙承托楼板和偏重的顶层，
- * 上层轻微错位，让结构在受力后容易失衡，同时保留可辨认的房间轮廓。
+ * 随机生成收窄、扩展或等宽楼层, 楼层随机直接连接或由块状支撑和独立楼板分隔。
  */
+function addStorySupport(world, textures, blocks, xPx, bottomY, topY, rnd) {
+  const height = topY - bottomY;
+  if (height <= 0) return;
+
+  buildColumn(world, textures, blocks, 0, xPx - PW / 2, bottomY, height, rnd, 'stone');
+}
+
 function moduleRoomTower(world, textures, blocks, baseX, rnd) {
-  const roomCols = 4;
   const roomRows = 3;
   const roomW = 64;
   const roomH = 48;
   const wallW = BLOCK_TYPES.brick.w;
   const floorH = BLOCK_TYPES.stoneS.h;
-  const buildingW = roomCols * roomW + (roomCols + 1) * wallW;
-  const wallXs = Array.from({ length: roomCols + 1 }, (_, i) => i * (roomW + wallW));
-  const storyOffsets = [0, 4, 8];
+  const profile = Math.floor(rnd() * 3);
+  let roomCounts;
+  if (profile === 0) {
+    const bottomRooms = 4 + Math.floor(rnd() * 2);
+    const middleRooms = Math.max(2, bottomRooms - 1 - Math.floor(rnd() * 2));
+    roomCounts = [
+      bottomRooms,
+      middleRooms,
+      Math.max(1, middleRooms - 1 - Math.floor(rnd() * 2)),
+    ];
+  } else if (profile === 1) {
+    const topRooms = 4 + Math.floor(rnd() * 2);
+    const middleRooms = Math.max(2, topRooms - 1 - Math.floor(rnd() * 2));
+    roomCounts = [
+      Math.max(1, middleRooms - 1 - Math.floor(rnd() * 2)),
+      middleRooms,
+      topRooms,
+    ];
+  } else {
+    const roomCount = 3 + Math.floor(rnd() * 2);
+    roomCounts = [roomCount, roomCount, roomCount];
+  }
+  const storyGap = rnd() < 0.5 ? 20 : 0;
+  const storyStep = roomH + floorH + storyGap;
+  const storyWidths = roomCounts.map((roomCols) => roomCols * roomW + (roomCols + 1) * wallW);
+  const buildingW = Math.max(...storyWidths);
 
   for (let row = 0; row < roomRows; row++) {
-    const levelY = row * (roomH + floorH);
-    const offset = storyOffsets[row];
-    const storyBaseX = baseX + offset;
+    const roomCols = roomCounts[row];
+    const storyW = storyWidths[row];
+    const levelY = row * storyStep;
+    const storyBaseX = baseX + (buildingW - storyW) / 2;
+    const wallXs = Array.from({ length: roomCols + 1 }, (_, i) => i * (roomW + wallW));
+
+    if (row > 0) {
+      const previousLevelY = (row - 1) * storyStep;
+      const previousBaseX = baseX + (buildingW - storyWidths[row - 1]) / 2;
+      const previousRight = previousBaseX + storyWidths[row - 1];
+      const supportTopY = levelY - floorH;
+      if (storyGap > 0) {
+        for (const xRel of wallXs) {
+          const supportX = storyBaseX + xRel + wallW / 2;
+          const outsidePreviousFloor = supportX < previousBaseX || supportX > previousRight;
+          const supportBottomY = outsidePreviousFloor
+            ? 0
+            : previousLevelY + roomH + floorH;
+          addStorySupport(world, textures, blocks, supportX, supportBottomY, supportTopY, rnd);
+        }
+
+        for (let col = 0; col < roomCols; col++) {
+          buildLintel(
+            world,
+            textures,
+            blocks,
+            storyBaseX,
+            wallXs[col],
+            wallXs[col + 1],
+            supportTopY,
+            rnd,
+            'stone'
+          );
+        }
+        buildLintel(
+          world,
+          textures,
+          blocks,
+          storyBaseX,
+          wallXs[roomCols],
+          wallXs[roomCols] + wallW,
+          supportTopY,
+          rnd,
+          'stone'
+        );
+      } else if (storyWidths[row] > storyWidths[row - 1]) {
+        const overhang = (storyWidths[row] - storyWidths[row - 1]) / 2;
+        const leftSupportX = storyBaseX + wallW / 2;
+        const rightSupportX = storyBaseX + storyW - wallW / 2;
+        addStorySupport(world, textures, blocks, leftSupportX, 0, supportTopY, rnd);
+        addStorySupport(world, textures, blocks, rightSupportX, 0, supportTopY, rnd);
+        buildLintel(world, textures, blocks, storyBaseX, 0, overhang, supportTopY, rnd, 'stone');
+        buildLintel(
+          world,
+          textures,
+          blocks,
+          storyBaseX,
+          storyW - overhang,
+          storyW,
+          supportTopY,
+          rnd,
+          'stone'
+        );
+      }
+    }
 
     for (const xRel of wallXs) {
       addWall(world, textures, blocks, {
@@ -1392,8 +1419,9 @@ function moduleRoomTower(world, textures, blocks, baseX, rnd) {
     );
   }
 
-  const roofY = roomRows * (roomH + floorH);
-  buildRoof(world, textures, blocks, baseX + storyOffsets[roomRows - 1], buildingW, roofY, rnd, 0, 'metal');
+  const roofY = (roomRows - 1) * storyStep + roomH + floorH;
+  const topBaseX = baseX + (buildingW - storyWidths[roomRows - 1]) / 2;
+  buildRoof(world, textures, blocks, topBaseX, storyWidths[roomRows - 1], roofY, rnd, 0, 'metal');
 }
 
 /* 为建筑生成四种材质的组合分配, 将石头/木头/玻璃/金属分别作用于
@@ -1453,10 +1481,10 @@ function buildBuilding(world, textures, blocks, baseX, wPx, rnd, moduleType, min
 
 export function generateCity(world, textures) {
   const blocks = [];
-  const roomCols = 4;
+  const maxRoomCols = 5;
   const roomW = 64;
   const wallW = BLOCK_TYPES.brick.w;
-  const buildingW = roomCols * roomW + (roomCols + 1) * wallW;
+  const buildingW = maxRoomCols * roomW + (maxRoomCols + 1) * wallW;
   const baseX = Math.round((VIEW_W - buildingW) / 2);
 
   buildBuilding(world, textures, blocks, baseX, buildingW, Math.random, 'rooms', VIEW_H * 0.75, null);
@@ -1487,7 +1515,7 @@ export function generateCity(world, textures) {
 
   for (const b of blocks) {
     b.body.setFixedRotation(
-      b.shape === 'wall' || b.shape === 'beam' || b.shape === 'pillar'
+      b.shape === 'wall' || b.shape === 'beam' || b.support
     );
     b.body.setLinearVelocity(Vec2(0, 0));
     b.body.setAngularVelocity(0);
