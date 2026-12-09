@@ -1,4 +1,4 @@
-import { Vec2, Box, Polygon } from 'planck';
+import { Vec2, Box, Polygon, Circle } from 'planck';
 
 export const PPM = 32;
 export const VIEW_W = 480;
@@ -73,10 +73,10 @@ export const BLOCK_TYPES = {
  * 石头重且硬, 木头中等, 玻璃轻易碎, 金属最重最难破坏。
  */
 export const MATERIALS = {
-  stone: { density: 1.15, friction: 0.72, restitution: 0.02, color: '#c5d0e2', name: '石头' },
-  wood:  { density: 0.70, friction: 0.50, restitution: 0.15, color: '#d4a373', name: '木头' },
-  glass: { density: 0.40, friction: 0.10, restitution: 0.30, color: '#bfe3f0', name: '玻璃' },
-  metal: { density: 2.00, friction: 0.30, restitution: 0.05, color: '#b0b8c0', name: '金属' },
+  stone: { density: 1.35, friction: 0.78, restitution: 0.02, color: '#c5d0e2', name: '石头' },
+  wood:  { density: 0.52, friction: 0.58, restitution: 0.05, color: '#d4a373', name: '木头' },
+  glass: { density: 0.30, friction: 0.10, restitution: 0.25, color: '#bfe3f0', name: '玻璃' },
+  metal: { density: 1.90, friction: 0.42, restitution: 0.03, color: '#b0b8c0', name: '金属' },
 };
 export const MATERIAL_KEYS = ['stone', 'wood', 'glass', 'metal'];
 
@@ -1385,6 +1385,66 @@ function moduleCross(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mats
   buildRoof(world, textures, blocks, baseX, wPx, top + lintelH, rnd, 0, roof);
 }
 
+/* ── 多层蜂巢救援楼 ──
+ * 四列三层共十二间独立小室。薄玻璃隔墙承托楼板和偏重的顶层，
+ * 上层轻微错位，让结构在受力后容易失衡，同时保留可辨认的房间轮廓。
+ */
+function moduleRoomTower(world, textures, blocks, baseX, rnd) {
+  const roomCols = 4;
+  const roomRows = 3;
+  const roomW = 64;
+  const roomH = 48;
+  const wallW = BLOCK_TYPES.brick.w;
+  const floorH = BLOCK_TYPES.stoneS.h;
+  const buildingW = roomCols * roomW + (roomCols + 1) * wallW;
+  const wallXs = Array.from({ length: roomCols + 1 }, (_, i) => i * (roomW + wallW));
+  const storyOffsets = [0, 4, 8];
+
+  for (let row = 0; row < roomRows; row++) {
+    const levelY = row * (roomH + floorH);
+    const offset = storyOffsets[row];
+    const storyBaseX = baseX + offset;
+
+    for (const xRel of wallXs) {
+      addWall(world, textures, blocks, {
+        baseX: storyBaseX,
+        xRel,
+        yPx: levelY,
+        cols: wallW / BLOCK_TYPES.brick.w,
+        rows: roomH / BLOCK_TYPES.brick.h,
+      }, rnd, 'glass');
+    }
+
+    for (let col = 0; col < roomCols; col++) {
+      buildLintel(
+        world,
+        textures,
+        blocks,
+        storyBaseX,
+        wallXs[col],
+        wallXs[col + 1],
+        levelY + roomH,
+        rnd,
+        row === roomRows - 1 ? 'stone' : 'wood'
+      );
+    }
+    buildLintel(
+      world,
+      textures,
+      blocks,
+      storyBaseX,
+      wallXs[roomCols],
+      wallXs[roomCols] + wallW,
+      levelY + roomH,
+      rnd,
+      row === roomRows - 1 ? 'stone' : 'wood'
+    );
+  }
+
+  const roofY = roomRows * (roomH + floorH);
+  buildRoof(world, textures, blocks, baseX + storyOffsets[roomRows - 1], buildingW, roofY, rnd, 0, 'metal');
+}
+
 /* 为建筑生成四种材质的组合分配, 将石头/木头/玻璃/金属分别作用于
  * 外主柱、内柱、填充墙、屋顶横梁, 保证组合中四种材质都出现。 */
 function assignBuildingMaterials(rnd) {
@@ -1409,6 +1469,9 @@ function assignBuildingMaterials(rnd) {
  */
 function buildBuilding(world, textures, blocks, baseX, wPx, rnd, moduleType, minHeightPx, mats) {
   switch (moduleType) {
+    case 'rooms':
+      moduleRoomTower(world, textures, blocks, baseX, rnd);
+      break;
     case 'A':
       moduleAShape(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mats);
       break;
@@ -1439,26 +1502,13 @@ function buildBuilding(world, textures, blocks, baseX, wPx, rnd, moduleType, min
 
 export function generateCity(world, textures) {
   const blocks = [];
-  const startX = 24;
-  const maxX = VIEW_W - 24;
+  const roomCols = 4;
+  const roomW = 64;
+  const wallW = BLOCK_TYPES.brick.w;
+  const buildingW = roomCols * roomW + (roomCols + 1) * wallW;
+  const baseX = Math.round((VIEW_W - buildingW) / 2);
 
-  // 只生成一幢建筑, 随机选择结构模块
-  const modules = ['A', 'X', 'tower', 'doubleA', 'arcade', 'gatehouse', 'cross'];
-  const moduleType = modules[Math.floor(Math.random() * modules.length)];
-
-  // 建筑宽度: 取 16 的倍数 + 2*PW(柱宽), 保证填充区是砖宽(16)整数倍
-  // 宽度范围: 144~208, 让建筑更宽更显眼
-  const cols = 8 + Math.floor(Math.random() * 5); // 8~12 列砖
-  const wPx = 2 * PW + cols * 16;
-  const baseX = Math.round((VIEW_W - wPx) / 2);
-
-  // 初始建筑必须至少达到屏幕 3/4 高度 (202.5px)
-  const minHeightPx = VIEW_H * 0.75;
-
-  // 为整幢建筑生成四种材质的组合, 分配给不同构件, 确保石头/木头/玻璃/金属四种都出现
-  const mats = assignBuildingMaterials(Math.random);
-
-  buildBuilding(world, textures, blocks, baseX, wPx, Math.random, moduleType, minHeightPx, mats);
+  buildBuilding(world, textures, blocks, baseX, buildingW, Math.random, 'rooms', VIEW_H * 0.75, null);
 
   // 物理修正: 用真实时间步推进模拟, 让刚体建立接触、消除初始微小穿透并达到
   // 静力平衡。沉降期间临时锁定旋转(fixedRotation): 细长柱与薄砖墙在求解器

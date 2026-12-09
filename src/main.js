@@ -10,18 +10,25 @@ import {
 } from './building.js';
 import { Renderer } from './render.js';
 import { Particles } from './particles.js';
+import { Bird, findEnclosedSpace } from './bird.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 
 const scoreEl = document.getElementById('score');
+const statusEl = document.getElementById('status');
 
 const state = {
   blocks: [],
   score: 0,
   shake: 0,
   mouse: null,
+  bird: null,
+  gameStatus: 'playing', // 'playing' | 'won' | 'lost'
+  statusMsg: '',
+  winFlash: 0,
+  loseFlash: 0,
 };
 
 let world;
@@ -61,11 +68,37 @@ function rebuild() {
   particles.dust.length = 0;
   particles.rings.length = 0;
   state.blocks = generateCity(world, textures);
+  state.gameStatus = 'playing';
+  state.statusMsg = '';
+  state.winFlash = 0;
+  state.loseFlash = 0;
+
+  // 在建筑内部封闭空间放置小鸟
+  const spot = findEnclosedSpace(state.blocks);
+  if (spot) {
+    state.bird = new Bird(spot.x, spot.y);
+  } else {
+    // 找不到封闭空间时，在建筑中部放一只(退化情况)
+    state.bird = new Bird(VIEW_W / 2, VIEW_H / 2);
+  }
+
   updateHud();
 }
 
 function updateHud() {
   scoreEl.textContent = String(state.score);
+  if (statusEl) {
+    if (state.gameStatus === 'playing') {
+      statusEl.textContent = '';
+      statusEl.className = 'status';
+    } else if (state.gameStatus === 'won') {
+      statusEl.textContent = '营救成功！按 R 重开';
+      statusEl.className = 'status win';
+    } else if (state.gameStatus === 'lost') {
+      statusEl.textContent = '小鸟遇难…按 R 重开';
+      statusEl.className = 'status lose';
+    }
+  }
 }
 
 function destroyBlock(block) {
@@ -82,6 +115,8 @@ function destroyBlock(block) {
 }
 
 function smash(wx, wy) {
+  if (state.gameStatus !== 'playing') return;
+
   const destroyRadius = 1.05;
   const blastRadius = 2.3;
 
@@ -116,6 +151,24 @@ function smash(wx, wy) {
   const sy = (VIEW_TOP - wy) * PPM;
   particles.spawnBlast(sx, sy, blastRadius * PPM);
   state.shake = Math.min(1.5, state.shake + 0.85);
+  updateHud();
+}
+
+function gameWin() {
+  if (state.gameStatus !== 'playing') return;
+  state.gameStatus = 'won';
+  state.statusMsg = '营救成功！';
+  state.winFlash = 1.0;
+  updateHud();
+}
+
+function gameLose(reason) {
+  if (state.gameStatus !== 'playing') return;
+  state.gameStatus = 'lost';
+  state.statusMsg = reason;
+  state.loseFlash = 1.0;
+  if (state.bird) state.bird.alive = false;
+  state.shake = Math.min(2, state.shake + 1.2);
   updateHud();
 }
 
@@ -181,6 +234,7 @@ function drawCrosshair(g, mouse) {
 
 let lastTime = performance.now();
 let accumulator = 0;
+let escapeCheckTimer = 0;
 
 function frame(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -195,9 +249,37 @@ function frame(now) {
   }
   if (steps === 5) accumulator = 0;
 
+  // 更新小鸟
+  if (state.bird && state.gameStatus === 'playing') {
+    state.bird.update(dt, state.blocks);
+
+    // 检查小鸟是否被坠落方块砸到
+    if (state.bird.alive && !state.bird.escaped) {
+      if (state.bird.checkBlockCollisions(state.blocks)) {
+        gameLose('建筑碎片砸到小鸟');
+      }
+    }
+
+    // 检查是否可以逃出(每次爆破后延迟检测)
+    escapeCheckTimer += dt;
+    if (escapeCheckTimer > 0.3) {
+      escapeCheckTimer = 0;
+      if (state.bird.alive && !state.bird.escaped && !state.bird.flying) {
+        state.bird.tryEscape(state.blocks);
+      }
+    }
+
+    // 检查通关
+    if (state.bird.escaped && state.gameStatus === 'playing') {
+      gameWin();
+    }
+  }
+
   renderer.update(dt);
   particles.update(dt);
   state.shake = Math.max(0, state.shake - dt * 4.5);
+  state.winFlash = Math.max(0, state.winFlash - dt * 0.8);
+  state.loseFlash = Math.max(0, state.loseFlash - dt * 0.8);
 
   const shakeAmp = state.shake * state.shake * 7;
   const ox = Math.round((Math.random() * 2 - 1) * shakeAmp);
@@ -207,10 +289,27 @@ function frame(now) {
   ctx.translate(ox, oy);
   renderer.draw(state);
   particles.draw(ctx);
+
+  // 绘制小鸟(在粒子之上，使它始终可见)
+  if (state.bird) state.bird.draw(ctx);
+
   ctx.restore();
 
+  // 闪光效果
   if (particles.flash > 0) {
     ctx.fillStyle = `rgba(255,240,210,${particles.flash * 0.16})`;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
+
+  // 胜利闪光(金色)
+  if (state.winFlash > 0) {
+    ctx.fillStyle = `rgba(255,224,100,${state.winFlash * 0.25})`;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
+
+  // 失败闪光(红色)
+  if (state.loseFlash > 0) {
+    ctx.fillStyle = `rgba(220,60,40,${state.loseFlash * 0.2})`;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
 
