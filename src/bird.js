@@ -111,10 +111,8 @@ function floodFillFromOutside(grid, cols, rows) {
   return visited;
 }
 
-/* 在建筑内部找到一个封闭空间(不与外部连通的空白区域)，
- * 随机返回一个空间内可容纳小鸟的位置，或 null 表示找不到。
- */
-export function findEnclosedSpace(blocks) {
+/* 返回建筑中各个封闭空间内可容纳指定半径对象的位置。 */
+export function findEnclosedSpaces(blocks, padding = BIRD_R + 1) {
   const cellPx = 8;
   const { grid, cols, rows } = buildOccupancyGrid(blocks, cellPx);
   const exterior = floodFillFromOutside(grid, cols, rows);
@@ -129,7 +127,7 @@ export function findEnclosedSpace(blocks) {
     }
   }
 
-  if (interior.length === 0) return null;
+  if (interior.length === 0) return [];
 
   // 分别收集每个封闭空间中可容纳小鸟的位置
   const visited = new Array(rows);
@@ -159,11 +157,17 @@ export function findEnclosedSpace(blocks) {
     for (const [r, c] of region) {
       const x = (c + 0.5) * cellPx;
       const y = (r + 0.5) * cellPx;
-      if (!pointInBlocks(x, y, blocks, BIRD_R + 1)) spots.push({ x, y });
+      if (!pointInBlocks(x, y, blocks, padding)) spots.push({ x, y });
     }
     if (spots.length > 0) regions.push(spots);
   }
 
+  return regions;
+}
+
+/* 在建筑内部随机选择一个封闭空间，返回可容纳小鸟的位置或 null。 */
+export function findEnclosedSpace(blocks) {
+  const regions = findEnclosedSpaces(blocks);
   if (regions.length === 0) return null;
   const region = regions[Math.floor(Math.random() * regions.length)];
   return region[Math.floor(Math.random() * region.length)];

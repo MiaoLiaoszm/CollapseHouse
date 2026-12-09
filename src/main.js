@@ -10,7 +10,8 @@ import {
 } from './building.js';
 import { Renderer } from './render.js';
 import { Particles } from './particles.js';
-import { Bird, findEnclosedSpace } from './bird.js';
+import { Bird, findEnclosedSpaces } from './bird.js';
+import { createRoomObstacles, OBSTACLE_CLEARANCE } from './obstacles.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -73,14 +74,23 @@ function rebuild() {
   state.winFlash = 0;
   state.loseFlash = 0;
 
-  // 在建筑内部封闭空间放置小鸟
-  const spot = findEnclosedSpace(state.blocks);
+  const rooms = findEnclosedSpaces(state.blocks, OBSTACLE_CLEARANCE);
+  const birdRoomIndex = rooms.length > 0
+    ? Math.floor(Math.random() * rooms.length)
+    : -1;
+  const birdRoom = birdRoomIndex >= 0 ? rooms.splice(birdRoomIndex, 1)[0] : null;
+  const spot = birdRoom
+    ? birdRoom[Math.floor(Math.random() * birdRoom.length)]
+    : null;
+
+  // 小鸟所在房间保持空旷，其余封闭空间生成轻质障碍物。
   if (spot) {
     state.bird = new Bird(spot.x, spot.y);
   } else {
     // 找不到封闭空间时，在建筑中部放一只(退化情况)
     state.bird = new Bird(VIEW_W / 2, VIEW_H / 2);
   }
+  state.blocks.push(...createRoomObstacles(world, rooms));
 
   updateHud();
 }
@@ -119,6 +129,7 @@ function smash(wx, wy) {
 
   const destroyRadius = 1.05;
   const blastRadius = 2.3;
+  const rotationRadius = 1.65;
 
   const doomed = [];
   for (const b of state.blocks) {
@@ -139,12 +150,18 @@ function smash(wx, wy) {
     const falloff = 1 - d / blastRadius;
     const speed = 1.4 + falloff * 5.6;
     const mass = b.body.getMass();
+    if (
+      d <= rotationRadius &&
+      (b.shape === 'wall' || b.shape === 'beam' || b.shape === 'pillar')
+    ) {
+      b.body.setFixedRotation(false);
+    }
     b.body.applyLinearImpulse(
       new Vec2((dx / d) * speed * mass, ((dy / d) + 0.28) * speed * mass),
       p,
       true
     );
-    b.body.applyAngularImpulse((Math.random() - 0.5) * mass * 1.1, true);
+    b.body.applyAngularImpulse((Math.random() - 0.5) * mass * 0.18 * falloff, true);
   }
 
   const sx = wx * PPM;

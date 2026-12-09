@@ -314,8 +314,26 @@ export class Renderer {
       g.translate(sx, sy);
       if (a !== 0) g.rotate(-a);
 
-      // 三角形和柱子纹理的质心位置与矩形不同
-      if (b.shape === 'triangle') {
+      if (b.shape === 'obstacle') {
+        g.fillStyle = b.color;
+        g.strokeStyle = b.outline;
+        g.lineWidth = 1;
+        g.beginPath();
+        if (b.obstacleKind === 'circle') {
+          g.arc(0, 0, b.radius, 0, Math.PI * 2);
+        } else {
+          g.moveTo(b.vertices[0][0], -b.vertices[0][1]);
+          for (let i = 1; i < b.vertices.length; i++) {
+            g.lineTo(b.vertices[i][0], -b.vertices[i][1]);
+          }
+          g.closePath();
+        }
+        g.fill();
+        g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.35)';
+        g.fillRect(-b.w * 0.2, -b.h * 0.2, 2, 1);
+      } else if (b.shape === 'triangle') {
+        // 三角形纹理的质心位置与矩形不同
         // 纹理三角形: 底边在 y=h-1, 顶点在 y=0
         // 几何中心在距底边 h/3 处 → 纹理 y = h - h/3 = 2h/3
         // body position 在几何中心, 纹理 top-left y = -2h/3

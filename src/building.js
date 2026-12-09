@@ -819,82 +819,88 @@ function buildColumn(world, textures, blocks, baseX, xRel, yBase, wallTop, segKe
     remaining = wallTop - (y - yBase);
   }
 
-  // 物理修正: 所有柱段焊成一根单刚体, 而非逐段生成独立刚体。
-  // 逐段堆叠时每段都是宽高比极端的细长刚体, 一旦被唤醒就会侧翻并连锁坍塌。
-  addColumn(world, textures, blocks, {
-    baseX,
-    xRel,
-    yPx: yBase,
-    w: PW,
-    h: y - yBase,
-    segs,
-  }, rnd, material);
+  for (const seg of segs) {
+    addBlock(world, textures, blocks, {
+      key: seg.key,
+      baseX,
+      xRel,
+      yPx: yBase + seg.dy,
+      w: PW,
+      h: seg.h,
+    }, rnd, material);
+  }
 
   // 返回柱子的实际柱顶绝对坐标(可能因柱段固定长度而略高于 wallTop),
   // 供上层横梁/屋顶对齐到真实支撑面, 避免悬空或互相穿插。
   return y;
 }
 
-/* ── 单刚体填充墙 ──
- * 物理修正: 整片砖墙是一个动态刚体(单一 Box), 由 cols × rows 块砖的纹理
- * 平铺而成。逐块生成独立砖块时, 砖块之间必然存在接触, 求解器每帧为消除
- * 微小穿透都会横向推开相邻砖块, 薄墙因此缓慢蠕变膨胀, 最终把柱子推倒并
- * 连锁坍塌。焊成单刚体后墙内不再有任何接触, 结构从根上稳定。
+/* ── 分块填充墙 ──
+ * 每个刚体最多覆盖 2×2 块砖，块与块之间留出极窄缝隙以避免接触求解时互相推挤。
  */
 function addWall(world, textures, blocks, o, rnd, material = 'stone') {
   const t = BLOCK_TYPES.brick;
-  const cols = o.cols;
-  const rows = o.rows;
-  const w = cols * t.w;
-  const h = rows * t.h;
   const mat = MATERIALS[material] || MATERIALS.stone;
-  const cx = (o.baseX + o.xRel + w / 2) / PPM;
-  const cy = GROUND_Y + (o.yPx + h / 2) / PPM;
-
-  const body = world.createBody({
-    type: 'dynamic',
-    position: new Vec2(cx, cy),
-    linearDamping: 0.05,
-    angularDamping: 0.35,
-    // 与其它构件一致: 需唤醒参与沉降模拟, 沉降后统一休眠。
-    awake: true,
-    allowSleep: true,
-  });
-
-  body.createFixture({
-    shape: Box(w / 2 / PPM, h / 2 / PPM),
-    density: mat.density,
-    friction: mat.friction,
-    restitution: mat.restitution,
-  });
-
   const matTextures = textures[material] || textures.stone;
   const variants = matTextures.brick || matTextures.stoneM;
-  const tiles = new Array(cols * rows);
-  for (let i = 0; i < tiles.length; i++) {
-    tiles[i] = variants[Math.floor(rnd() * variants.length)];
-  }
+  const maxCols = 2;
+  const maxRows = 2;
+  const seam = 0.5;
 
-  blocks.push({
-    body,
-    key: 'brick',
-    w,
-    h,
-    shape: 'wall',
-    material,
-    cols,
-    rows,
-    tileW: t.w,
-    tileH: t.h,
-    tex: tiles[0],
-    tiles,
-    deco: null,
-    flipX: false,
-  });
+  for (let row = 0; row < o.rows; row += maxRows) {
+    const rows = Math.min(maxRows, o.rows - row);
+    for (let col = 0; col < o.cols; col += maxCols) {
+      const cols = Math.min(maxCols, o.cols - col);
+      const w = cols * t.w - seam;
+      const h = rows * t.h - seam;
+      const xRel = o.xRel + col * t.w;
+      const yPx = o.yPx + row * t.h;
+      const cx = (o.baseX + xRel + w / 2) / PPM;
+      const cy = GROUND_Y + (yPx + h / 2) / PPM;
+
+      const body = world.createBody({
+        type: 'dynamic',
+        position: new Vec2(cx, cy),
+        linearDamping: 0.05,
+        angularDamping: 0.35,
+        awake: true,
+        allowSleep: true,
+      });
+
+      body.createFixture({
+        shape: Box(w / 2 / PPM, h / 2 / PPM),
+        density: mat.density,
+        friction: mat.friction,
+        restitution: mat.restitution,
+      });
+
+      const tiles = new Array(cols * rows);
+      for (let i = 0; i < tiles.length; i++) {
+        tiles[i] = variants[Math.floor(rnd() * variants.length)];
+      }
+
+      blocks.push({
+        body,
+        key: 'brick',
+        w,
+        h,
+        shape: 'wall',
+        material,
+        cols,
+        rows,
+        tileW: t.w,
+        tileH: t.h,
+        tex: tiles[0],
+        tiles,
+        deco: null,
+        flipX: false,
+      });
+    }
+  }
 }
 
 /* ── 砖墙填充 ──
- * 按 16×8 砖块尺寸把可用区域整片交给 addWall, 生成一根单刚体墙。
+ * 按 16×8 砖块尺寸计算填充区域，由 addWall 分成小型刚体。
  */
 function buildFill(world, textures, blocks, baseX, fillLeft, fillRight, yPx, hPx, rnd, material = 'stone') {
   const t = BLOCK_TYPES.brick;
@@ -973,61 +979,6 @@ function addBeam(world, textures, blocks, o, rnd, material = 'stone') {
     tileW: def ? def.w : 16,
     material,
     tex: variants[Math.floor(rnd() * variants.length)],
-    deco: null,
-    flipX: false,
-  });
-}
-
-/* ── 单刚体立柱 ──
- * 整根柱子是一个动态刚体(单一碰撞盒), 由若干柱段在视觉上拼接而成。
- * 若按柱段逐个生成独立刚体, 细长堆叠(宽高比可达 1:50)在自由模拟中
- * 几乎必然侧翻并连锁坍塌; 焊成单刚体后宽高比问题从结构上消除,
- * 只有整根柱子作为刚体运动。渲染时按 segs 逐段绘制各自纹理,
- * 视觉与原来逐段拼接完全一致。
- */
-function addColumn(world, textures, blocks, o, rnd, material = 'stone') {
-  const w = o.w;
-  const h = o.h;
-  const mat = MATERIALS[material] || MATERIALS.stone;
-  const cx = (o.baseX + o.xRel + w / 2) / PPM;
-  const cy = GROUND_Y + (o.yPx + h / 2) / PPM;
-
-  const body = world.createBody({
-    type: 'dynamic',
-    position: new Vec2(cx, cy),
-    linearDamping: 0.05,
-    angularDamping: 0.35,
-    awake: true,
-    allowSleep: true,
-  });
-
-  body.createFixture({
-    shape: Box(w / 2 / PPM, h / 2 / PPM),
-    density: mat.density,
-    friction: mat.friction,
-    restitution: mat.restitution,
-  });
-
-  const matTextures = textures[material] || textures.stone;
-  const segs = o.segs.map((s) => {
-    const variants = matTextures[s.key] || matTextures.pillarS || [null];
-    return {
-      key: s.key,
-      h: s.h,
-      dy: s.dy,
-      tex: variants[Math.floor(rnd() * variants.length)],
-    };
-  });
-
-  blocks.push({
-    body,
-    key: o.segs[0] ? o.segs[0].key : 'pillarS',
-    w,
-    h,
-    shape: 'column',
-    material,
-    segs,
-    tex: segs[0] ? segs[0].tex : null,
     deco: null,
     flipX: false,
   });
@@ -1510,11 +1461,9 @@ export function generateCity(world, textures) {
 
   buildBuilding(world, textures, blocks, baseX, buildingW, Math.random, 'rooms', VIEW_H * 0.75, null);
 
-  // 物理修正: 用真实时间步推进模拟, 让刚体建立接触、消除初始微小穿透并达到
-  // 静力平衡。沉降期间临时锁定旋转(fixedRotation): 细长柱与薄砖墙在求解器
-  // 微扰下会缓慢倾斜甚至侧翻, 锁定旋转后它们只能沿竖直方向微调, 不会倾倒。
-  // 稳定后解锁旋转并统一休眠, 建筑保持精确几何形态; 玩法上依旧安全: 爆炸
-  // 冲量与支撑被摧毁时的接触移除都会自动唤醒刚体, 使其正常坠落。
+  // 用真实时间步推进模拟, 让刚体建立接触并达到静力平衡。
+  // 承重墙、横梁和柱段运行时保持直立，避免局部爆破后旋转传递成整楼连锁坍塌；
+  // 其他构件仍可自由翻滚，所有构件在沉降后统一休眠。
   const maxSettleSteps = 180;
   const minSettleSteps = 30;
   const linTol = 0.02;
@@ -1537,7 +1486,9 @@ export function generateCity(world, textures) {
   }
 
   for (const b of blocks) {
-    b.body.setFixedRotation(false);
+    b.body.setFixedRotation(
+      b.shape === 'wall' || b.shape === 'beam' || b.shape === 'pillar'
+    );
     b.body.setLinearVelocity(Vec2(0, 0));
     b.body.setAngularVelocity(0);
     b.body.setAwake(false);
