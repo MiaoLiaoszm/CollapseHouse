@@ -438,6 +438,24 @@ export class Renderer {
         g.stroke();
         g.fillStyle = 'rgba(255,255,255,0.35)';
         g.fillRect(-b.w * 0.2, -b.h * 0.2, 2, 1);
+      } else if (b.shape === 'bomb') {
+        // 炸弹：圆球体 + 导火线
+        g.fillStyle = '#2a2a2a';
+        g.beginPath();
+        g.arc(0, 0, b.radius, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = '#111';
+        g.lineWidth = 1;
+        g.stroke();
+        // 导火线
+        g.strokeStyle = '#e63946';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(0, -b.radius);
+        g.lineTo(0, -b.radius - 7);
+        g.stroke();
+        g.fillStyle = '#ffb703';
+        g.fillRect(-1, -b.radius - 8, 2, 2);
       } else if (b.shape === 'triangle') {
         // 三角形纹理的质心位置与矩形不同
         // 纹理三角形: 底边在 y=h-1, 顶点在 y=0

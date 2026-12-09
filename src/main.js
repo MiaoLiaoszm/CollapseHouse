@@ -13,6 +13,7 @@ import { Particles } from './particles.js';
 import { Bird, findEnclosedSpaces } from './bird.js';
 import { createRoomObstacles, OBSTACLE_CLEARANCE } from './obstacles.js';
 import { createRoomLiquid } from './liquid.js';
+import { createRoomBombs } from './bomb.js';
 import { sound } from './sound.js';
 
 const canvas = document.getElementById('game');
@@ -25,6 +26,8 @@ const statusEl = document.getElementById('status');
 const state = {
   blocks: [],
   liquid: [],
+  bombs: [],
+  level: 1,
   score: 0,
   shake: 0,
   mouse: null,
@@ -86,6 +89,18 @@ function setupWorld() {
     if (isBlockA && isBlockB) {
       sound.playImpact(normalImpulse);
     }
+
+    // 炸弹被落下的方块砸中(压中)后立即爆炸
+    const isBombA = state.bombs.some((bo) => bo.body === bA);
+    const isBombB = state.bombs.some((bo) => bo.body === bB);
+    if ((isBombA || isBombB) && normalImpulse > 1.8) {
+      const targetBody = isBombA ? bA : bB;
+      const bomb = state.bombs.find((bo) => bo.body === targetBody);
+      if (bomb && !bomb.exploded) {
+        bomb.exploded = true;
+        explodeBomb(bomb);
+      }
+    }
   });
 }
 
@@ -123,6 +138,12 @@ function rebuild() {
     state.bird = new Bird(VIEW_W / 2, VIEW_H / 2);
   }
 
+  // 炸弹房间：第1关1个，之后每通关一关增加1个（不超过剩余房间数）
+  // 炸弹房间从已选出的非鸟房间中随机挑选，每个房间最多一个炸弹
+  const bombCount = Math.min(state.level, rooms.length);
+  state.bombs = createRoomBombs(world, rooms, bombCount);
+  state.blocks.push(...state.bombs);
+
   if (rooms.length > 0) {
     const liquidRoomIndex = Math.floor(Math.random() * rooms.length);
     state.liquid = createRoomLiquid(world, rooms.splice(liquidRoomIndex, 1)[0]);
@@ -133,7 +154,7 @@ function rebuild() {
 }
 
 function updateHud() {
-  scoreEl.textContent = String(state.score);
+  scoreEl.textContent = `关卡 ${state.level}  分数 ${state.score}`;
   if (statusEl) {
     if (state.gameStatus === 'playing') {
       statusEl.textContent = '';
@@ -166,12 +187,26 @@ function destroyBlock(block) {
 function smash(wx, wy) {
   if (state.gameStatus !== 'playing') return;
 
+  // 直接点中炸弹：立即引爆，不做常规破坏
+  for (const bomb of state.bombs) {
+    if (bomb.exploded) continue;
+    const p = bomb.body.getPosition();
+    const dx = p.x - wx;
+    const dy = p.y - wy;
+    if (dx * dx + dy * dy <= 1.0 * 1.0) {
+      bomb.exploded = true;
+      explodeBomb(bomb);
+      return;
+    }
+  }
+
   const destroyRadius = 1.05;
   const blastRadius = 2.3;
   const rotationRadius = 1.65;
 
   const doomed = [];
   for (const b of state.blocks) {
+    if (b.shape === 'bomb') continue; // 炸弹不被普通点击销毁
     const p = b.body.getPosition();
     const dx = p.x - wx;
     const dy = p.y - wy;
@@ -215,11 +250,89 @@ function smash(wx, wy) {
   sound.playExplosion();
 }
 
+function explodeBomb(bomb) {
+  const p = bomb.body.getPosition();
+  const wx = p.x;
+  const wy = p.y;
+  const destroyRadius = 1.5;
+  const blastRadius = 3.0;
+
+  // 炸弹中心附近的方块被直接毁坏
+  const doomed = [];
+  for (const b of state.blocks) {
+    if (b === bomb) continue;
+    const bp = b.body.getPosition();
+    const dx = bp.x - wx;
+    const dy = bp.y - wy;
+    if (dx * dx + dy * dy <= destroyRadius * destroyRadius) doomed.push(b);
+  }
+  for (const b of doomed) destroyBlock(b);
+
+  // 冲击波吹动周围方块与液体
+  for (const b of [...state.blocks, ...state.liquid]) {
+    if (b === bomb) continue;
+    const bp = b.body.getPosition();
+    const dx = bp.x - wx;
+    const dy = bp.y - wy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 > blastRadius * blastRadius) continue;
+    const d = Math.sqrt(d2) || 0.001;
+    const falloff = 1 - d / blastRadius;
+    const speed = 1.4 + falloff * 5.6;
+    const flowBoost = b.kind === 'liquid' ? 2 : 1;
+    const mass = b.body.getMass();
+    if (
+      d <= 1.65 &&
+      (b.shape === 'wall' || b.shape === 'beam' || b.support)
+    ) {
+      b.body.setFixedRotation(false);
+    }
+    b.body.applyLinearImpulse(
+      new Vec2(
+        (dx / d) * speed * mass * flowBoost,
+        ((dy / d) + 0.28) * speed * mass * flowBoost
+      ),
+      bp,
+      true
+    );
+    b.body.applyAngularImpulse((Math.random() - 0.5) * mass * 0.18 * falloff, true);
+  }
+
+  // 炸弹爆炸直接伤害小鸟(在爆炸危险半径内)
+  if (state.bird && state.bird.alive && !state.bird.escaped) {
+    const sx = state.bird.x;
+    const sy = state.bird.y;
+    const bx = wx * PPM;
+    const by = (VIEW_TOP - wy) * PPM;
+    const dx = sx - bx;
+    const dy = sy - by;
+    const dangerR = blastRadius * PPM + 12;
+    if (dx * dx + dy * dy <= dangerR * dangerR) {
+      gameLose('炸弹爆炸');
+    }
+  }
+
+  // 从世界与数组中移除炸弹(不计分、不产生方块碎片)
+  world.destroyBody(bomb.body);
+  const bIdx = state.blocks.indexOf(bomb);
+  if (bIdx !== -1) state.blocks.splice(bIdx, 1);
+  const boIdx = state.bombs.indexOf(bomb);
+  if (boIdx !== -1) state.bombs.splice(boIdx, 1);
+
+  const sx = wx * PPM;
+  const sy = (VIEW_TOP - wy) * PPM;
+  particles.spawnBlast(sx, sy, blastRadius * PPM);
+  state.shake = Math.min(1.5, state.shake + 0.8);
+  updateHud();
+  sound.playExplosion();
+}
+
 function gameWin() {
   if (state.gameStatus !== 'playing') return;
   state.gameStatus = 'won';
   state.statusMsg = '营救成功！';
   state.winFlash = 1.0;
+  state.level += 1; // 通关后增加关卡，下一关炸弹房间更多
   updateHud();
   sound.playWin();
 }
