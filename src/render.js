@@ -190,9 +190,9 @@ export class Renderer {
     mask.fill('evenodd');
     mask.globalCompositeOperation = 'source-in';
     const color = mask.createLinearGradient(0, 0, 0, VIEW_H);
-    color.addColorStop(0, '#aaff7a');
-    color.addColorStop(0.35, '#4ce46d');
-    color.addColorStop(1, '#11964c');
+    color.addColorStop(0, '#d6ff66');
+    color.addColorStop(0.35, '#00ff44');
+    color.addColorStop(1, '#00cc22');
     mask.fillStyle = color;
     mask.fillRect(0, 0, VIEW_W, VIEW_H);
     mask.globalCompositeOperation = 'source-atop';
