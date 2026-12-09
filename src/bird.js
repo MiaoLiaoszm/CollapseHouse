@@ -7,6 +7,8 @@ import { PPM, VIEW_W, VIEW_H, VIEW_TOP, GROUND_Y } from './building.js';
  */
 
 const BIRD_R = 5; // 小鸟碰撞半径(像素)
+export const BLOCK_HIT_SPEED_SQUARED = 0.5;
+const GRID_DIRECTIONS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 
 /* 网格化空间分析：将画面分成格子，标记哪些格子被建筑方块占据。
  * 返回 grid[row][col] = true 表示该格子被占据。
@@ -96,9 +98,10 @@ function floodFillFromOutside(grid, cols, rows) {
     if (!grid[r][cols - 1]) { queue.push([r, cols - 1]); visited[r][cols - 1] = true; }
   }
 
-  while (queue.length > 0) {
-    const [r, c] = queue.shift();
-    const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  const dirs = GRID_DIRECTIONS;
+  let head = 0;
+  while (head < queue.length) {
+    const [r, c] = queue[head++];
     for (const [dr, dc] of dirs) {
       const nr = r + dr;
       const nc = c + dc;
@@ -133,16 +136,17 @@ export function findEnclosedSpaces(blocks, padding = BIRD_R + 1) {
   const visited = new Array(rows);
   for (let r = 0; r < rows; r++) visited[r] = new Array(cols).fill(false);
   const regions = [];
+  const dirs = GRID_DIRECTIONS;
 
   for (const [sr, sc] of interior) {
     if (visited[sr][sc]) continue;
     const region = [];
     const q = [[sr, sc]];
     visited[sr][sc] = true;
-    while (q.length > 0) {
-      const [r, c] = q.shift();
+    let head = 0;
+    while (head < q.length) {
+      const [r, c] = q[head++];
       region.push([r, c]);
-      const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
       for (const [dr, dc] of dirs) {
         const nr = r + dr;
         const nc = c + dc;
@@ -226,7 +230,7 @@ export class Bird {
       // 只检测有一定速度的方块(坠落的)
       const v = b.body.getLinearVelocity();
       const speed2 = v.x * v.x + v.y * v.y;
-      if (speed2 < 0.5) continue; // 静止方块不伤害
+      if (speed2 < BLOCK_HIT_SPEED_SQUARED) continue; // 静止方块不伤害
       if (this.hitByBlock(b)) return true;
     }
     return false;
@@ -269,10 +273,11 @@ export class Bird {
     visited[startR][startC] = true;
 
     let goalR = -1, goalC = -1;
-    const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    const dirs = GRID_DIRECTIONS;
 
-    while (queue.length > 0) {
-      const [r, c] = queue.shift();
+    let head = 0;
+    while (head < queue.length) {
+      const [r, c] = queue[head++];
       // 到达顶部或左右边界 = 外部空间；底部由地面封闭
       if (r === 0 || c === 0 || c === cols - 1) {
         goalR = r;

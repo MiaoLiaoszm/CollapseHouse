@@ -2,12 +2,15 @@ import { Circle, Vec2 } from 'planck';
 import { PPM, VIEW_TOP } from './building.js';
 
 const PARTICLE_RADIUS = 1.15;
-const PARTICLE_OFFSETS = [-3, -1, 1, 3];
+const PARTICLE_OFFSETS = [-2, 2];
+const MAX_LIQUID_PARTICLES = 128;
 
 export function createRoomLiquid(world, room) {
   const liquid = [];
+  const spotsToFill = Math.min(room.length, MAX_LIQUID_PARTICLES / PARTICLE_OFFSETS.length ** 2);
 
-  for (const spot of room) {
+  for (let i = 0; i < spotsToFill; i++) {
+    const spot = room[Math.floor(i * room.length / spotsToFill)];
     for (const offsetX of PARTICLE_OFFSETS) {
       for (const offsetY of PARTICLE_OFFSETS) {
         const x = spot.x + offsetX;

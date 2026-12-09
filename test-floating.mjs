@@ -1,6 +1,12 @@
 import { World, Vec2, Box } from 'planck';
 import assert from 'node:assert/strict';
-import { generateCity, PPM, VIEW_W, GROUND_Y } from './src/building.js';
+import {
+  findUnsupportedBlocks,
+  generateCity,
+  PPM,
+  VIEW_W,
+  GROUND_Y,
+} from './src/building.js';
 
 const KEYS = ['stoneL','stoneM','stoneS','brick','roofTri','roofTriS','halfRound'];
 const MATS = ['stone','wood','glass','metal'];
@@ -109,6 +115,11 @@ for (let r = 0; r < runs; r++) {
   const blocks = generateCity(world, fakeTextures());
   Math.random = origRandom;
   assert.ok(!blocks.some((b) => b.shape === 'pillar'), 'Generated city should not use pillar shapes');
+  assert.deepEqual(
+    findUnsupportedBlocks(world, blocks),
+    [],
+    'Every generated rigid body must have an upward support path to the ground'
+  );
   const supportBlocks = blocks.filter((b) => b.support);
   supportBlocksFound ||= supportBlocks.length > 0;
   assert.ok(supportBlocks.every((b) => b.shape === 'rect' && b.w === 16 && b.h === 8));
@@ -135,5 +146,6 @@ for (let r = 0; r < runs; r++) {
 
 assert.ok(supportBlocksFound, 'Generated floors should have rigid-body supports');
 assert.ok(stackedSupportsFound, 'Some generated floors should use vertically stacked support blocks');
+
 console.log(`\nTOTAL across ${runs} runs (after generation): floating=${totalFloating} tilted=${totalTilted} belowGround=${totalBelow} worstTilt=${worstTilt.toFixed(3)}`);
 console.log(`TOTAL unstable after waking + 300 steps: ${awakeDrift}`);

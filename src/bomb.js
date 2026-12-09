@@ -10,6 +10,16 @@ import { PPM, VIEW_TOP } from './building.js';
  */
 
 export const BOMB_R = 5.5; // 与圆形弹性障碍物接近的半径(像素)
+export const MAX_BLAST_UPWARD_FACTOR = 0.35;
+
+export function getExplosionImpulse(dx, dy, distance, speed, mass, flowBoost = 1) {
+  const safeDistance = distance || 0.001;
+  const upwardFactor = Math.min(dy / safeDistance, MAX_BLAST_UPWARD_FACTOR);
+  return new Vec2(
+    (dx / safeDistance) * speed * mass * flowBoost,
+    upwardFactor * speed * mass * flowBoost
+  );
+}
 
 /* 创建单个炸弹刚体(动态，可被落下的方块砸中/碰撞) */
 export function createBomb(world, spot) {

@@ -5,6 +5,7 @@ export class Particles {
     this.chips = [];
     this.dust = [];
     this.rings = [];
+    this.smoke = [];
     this.flash = 0;
   }
 
@@ -48,6 +49,26 @@ export class Particles {
     this.flash = Math.min(1, this.flash + 0.6);
   }
 
+  spawnBombBlast(sx, sy, radiusPx) {
+    const spread = Math.min(14, radiusPx * 0.12);
+    const smokeColors = ['#ffffff', '#f2f2f2', '#dedede', '#e8e8e8'];
+    for (let i = 0; i < 24; i++) {
+      const life = 1.1 + Math.random() * 0.8;
+      this.smoke.push({
+        x: sx + (Math.random() - 0.5) * spread,
+        y: sy + (Math.random() - 0.5) * spread,
+        vx: (Math.random() - 0.5) * 30,
+        vy: -28 - Math.random() * 54,
+        radius: 5 + Math.random() * 7,
+        growth: 10 + Math.random() * 12,
+        color: smokeColors[Math.floor(Math.random() * smokeColors.length)],
+        life,
+        max: life,
+        alpha: 0.88,
+      });
+    }
+  }
+
   update(dt) {
     this.flash = Math.max(0, this.flash - dt * 5);
 
@@ -88,9 +109,27 @@ export class Particles {
       r.r = 6 + (r.maxR - 6) * t * (1 - t * 0.5);
     }
     this.rings = this.rings.filter((r) => r.life > 0);
+
+    for (const p of this.smoke) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.985;
+      p.vy -= 14 * dt;
+      p.radius += p.growth * dt;
+      p.life -= dt;
+    }
+    this.smoke = this.smoke.filter((p) => p.life > 0);
   }
 
   draw(g) {
+    for (const p of this.smoke) {
+      g.globalAlpha = p.alpha * Math.min(1, p.life / p.max * 1.8);
+      g.fillStyle = p.color;
+      g.beginPath();
+      g.ellipse(p.x, p.y, p.radius, p.radius * 0.72, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+
     for (const d of this.dust) {
       const a = d.alpha * Math.min(1, d.life / d.max * 1.6);
       g.globalAlpha = Math.max(0, a);

@@ -1477,42 +1477,112 @@ function buildBuilding(world, textures, blocks, baseX, wPx, rnd, moduleType, min
   }
 }
 
+export function findUnsupportedBlocks(world, blocks) {
+  const blockBodies = new Set(blocks.map((block) => block.body));
+  const grounded = new Set();
+  const supports = new Map();
+
+  for (let contact = world.getContactList(); contact; contact = contact.getNext()) {
+    if (!contact.isTouching()) continue;
+
+    const bodyA = contact.getFixtureA().getBody();
+    const bodyB = contact.getFixtureB().getBody();
+    const normalY = contact.getWorldManifold().normal.y;
+
+    const addSupport = (upper, lower) => {
+      if (lower.getType() === 'static') {
+        grounded.add(upper);
+      } else if (blockBodies.has(lower)) {
+        if (!supports.has(lower)) supports.set(lower, []);
+        supports.get(lower).push(upper);
+      }
+    };
+
+    // The world-manifold normal points from fixture A toward fixture B.
+    if (blockBodies.has(bodyA) && normalY < -0.5) addSupport(bodyA, bodyB);
+    if (blockBodies.has(bodyB) && normalY > 0.5) addSupport(bodyB, bodyA);
+  }
+
+  const supported = new Set(grounded);
+  const pending = [...grounded];
+  while (pending.length > 0) {
+    const lower = pending.pop();
+    for (const upper of supports.get(lower) || []) {
+      if (supported.has(upper)) continue;
+      supported.add(upper);
+      pending.push(upper);
+    }
+  }
+
+  return blocks.filter((block) => !supported.has(block.body));
+}
+
+export function ensureUnsupportedBlocksFall(world, blocks) {
+  const unsupported = findUnsupportedBlocks(world, blocks);
+
+  for (const block of unsupported) {
+    const body = block.body;
+    const velocity = body.getLinearVelocity();
+    if (!body.isAwake() || Math.abs(velocity.y) < 0.02) {
+      body.setLinearVelocity(Vec2(velocity.x, Math.min(velocity.y, -0.5)));
+    }
+    body.setAwake(true);
+  }
+
+  return unsupported;
+}
+
 /* ────────────────  城市生成  ──────────────── */
 
 export function generateCity(world, textures) {
-  const blocks = [];
   const maxRoomCols = 5;
   const roomW = 64;
   const wallW = BLOCK_TYPES.brick.w;
   const buildingW = maxRoomCols * roomW + (maxRoomCols + 1) * wallW;
   const baseX = Math.round((VIEW_W - buildingW) / 2);
-
-  buildBuilding(world, textures, blocks, baseX, buildingW, Math.random, 'rooms', VIEW_H * 0.75, null);
-
-  // 用真实时间步推进模拟, 让刚体建立接触并达到静力平衡。
-  // 承重墙、横梁和柱段运行时保持直立，避免局部爆破后旋转传递成整楼连锁坍塌；
-  // 其他构件仍可自由翻滚，所有构件在沉降后统一休眠。
   const maxSettleSteps = 180;
   const minSettleSteps = 30;
   const linTol = 0.02;
-  for (const b of blocks) {
-    b.body.setFixedRotation(true);
-    b.body.setAngularVelocity(0);
-  }
-  for (let i = 0; i < maxSettleSteps; i++) {
-    world.step(1 / 60, 10, 10);
-    if (i < minSettleSteps) continue;
-    let moving = false;
+  const maxGenerationAttempts = 5;
+  let blocks = [];
+  let grounded = false;
+
+  for (let attempt = 0; attempt < maxGenerationAttempts; attempt++) {
+    blocks = [];
+    buildBuilding(world, textures, blocks, baseX, buildingW, Math.random, 'rooms', VIEW_H * 0.75, null);
+
+    // 用真实时间步推进模拟, 让刚体建立接触并达到静力平衡。
+    // 沉降期间锁定旋转, 避免局部接触把整楼推倒。
     for (const b of blocks) {
-      const v = b.body.getLinearVelocity();
-      if (Math.abs(v.x) > linTol || Math.abs(v.y) > linTol) {
-        moving = true;
-        break;
-      }
+      b.body.setFixedRotation(true);
+      b.body.setAngularVelocity(0);
     }
-    if (!moving) break;
+    for (let i = 0; i < maxSettleSteps; i++) {
+      world.step(1 / 60, 10, 10);
+      if (i < minSettleSteps) continue;
+      let moving = false;
+      for (const b of blocks) {
+        const v = b.body.getLinearVelocity();
+        if (Math.abs(v.x) > linTol || Math.abs(v.y) > linTol) {
+          moving = true;
+          break;
+        }
+      }
+      if (!moving) break;
+    }
+
+    grounded = findUnsupportedBlocks(world, blocks).length === 0;
+    if (grounded) break;
+
+    for (const b of blocks) world.destroyBody(b.body);
+    blocks = [];
   }
 
+  if (!grounded) {
+    throw new Error(`Unable to generate a fully supported city after ${maxGenerationAttempts} attempts`);
+  }
+
+  // 承重墙、横梁和柱段运行时保持直立；其余构件可翻滚。
   for (const b of blocks) {
     b.body.setFixedRotation(
       b.shape === 'wall' || b.shape === 'beam' || b.support

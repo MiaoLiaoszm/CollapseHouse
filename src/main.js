@@ -7,13 +7,14 @@ import {
   GROUND_Y,
   createTextures,
   generateCity,
+  ensureUnsupportedBlocksFall,
 } from './building.js';
 import { Renderer } from './render.js';
 import { Particles } from './particles.js';
-import { Bird, findEnclosedSpaces } from './bird.js';
+import { Bird, BLOCK_HIT_SPEED_SQUARED, findEnclosedSpaces } from './bird.js';
 import { createRoomObstacles, OBSTACLE_CLEARANCE } from './obstacles.js';
 import { createRoomLiquid } from './liquid.js';
-import { createRoomBombs } from './bomb.js';
+import { createRoomBombs, getExplosionImpulse } from './bomb.js';
 import { sound } from './sound.js';
 
 const canvas = document.getElementById('game');
@@ -27,6 +28,9 @@ const state = {
   blocks: [],
   liquid: [],
   bombs: [],
+  blockByBody: new Map(),
+  liquidBodies: new Set(),
+  bombByBody: new Map(),
   level: 1,
   score: 0,
   shake: 0,
@@ -36,6 +40,9 @@ const state = {
   statusMsg: '',
   winFlash: 0,
   loseFlash: 0,
+  supportCheckPending: false,
+  escapeCheckPending: false,
+  escapeCheckTimer: 0,
 };
 
 let world;
@@ -69,15 +76,33 @@ function setupWorld() {
     const normalImpulse = impulse && impulse.normalImpulses
       ? impulse.normalImpulses[0]
       : 0;
-    if (!normalImpulse || normalImpulse < 0.4) return;
-
     const bA = contact.getFixtureA().getBody();
     const bB = contact.getFixtureB().getBody();
+    const bombA = state.bombByBody.get(bA);
+    const bombB = state.bombByBody.get(bB);
+    const bomb = bombA || bombB;
+    if (bomb && !bomb.exploded) {
+      const otherBody = bombA ? bB : bA;
+      const otherBlock = state.blockByBody.get(otherBody);
+      if (otherBlock && otherBlock.shape !== 'bomb') {
+        const velocity = otherBlock.body.getLinearVelocity();
+        const speedSquared = velocity.x * velocity.x + velocity.y * velocity.y;
+        if (speedSquared >= BLOCK_HIT_SPEED_SQUARED) {
+          bomb.exploded = true;
+          world.queueUpdate(() => explodeBomb(bomb));
+        }
+      }
+    }
 
-    const isLiquidA = state.liquid.some((l) => l.body === bA);
-    const isLiquidB = state.liquid.some((l) => l.body === bB);
-    const isBlockA = state.blocks.some((bl) => bl.body === bA);
-    const isBlockB = state.blocks.some((bl) => bl.body === bB);
+    if (normalImpulse < 0.4) return;
+
+    const isLiquidA = state.liquidBodies.has(bA);
+    const isLiquidB = state.liquidBodies.has(bB);
+    const isBlockA = state.blockByBody.has(bA);
+    const isBlockB = state.blockByBody.has(bB);
+    if (isBlockA || isBlockB) {
+      state.supportCheckPending = true;
+    }
 
     // 液体与任何物体接触 -> 水滴声
     if (isLiquidA || isLiquidB) {
@@ -89,18 +114,6 @@ function setupWorld() {
     if (isBlockA && isBlockB) {
       sound.playImpact(normalImpulse);
     }
-
-    // 炸弹被落下的方块砸中(压中)后立即爆炸
-    const isBombA = state.bombs.some((bo) => bo.body === bA);
-    const isBombB = state.bombs.some((bo) => bo.body === bB);
-    if ((isBombA || isBombB) && normalImpulse > 1.8) {
-      const targetBody = isBombA ? bA : bB;
-      const bomb = state.bombs.find((bo) => bo.body === targetBody);
-      if (bomb && !bomb.exploded) {
-        bomb.exploded = true;
-        explodeBomb(bomb);
-      }
-    }
   });
 }
 
@@ -109,12 +122,16 @@ function rebuild() {
   for (const particle of state.liquid) world.destroyBody(particle.body);
   state.blocks = [];
   state.liquid = [];
+  state.supportCheckPending = false;
+  state.escapeCheckPending = false;
+  state.escapeCheckTimer = 0;
   state.score = 0;
   state.shake = 0;
   particles.flash = 0;
   particles.chips.length = 0;
   particles.dust.length = 0;
   particles.rings.length = 0;
+  particles.smoke.length = 0;
   state.blocks = generateCity(world, textures);
   state.gameStatus = 'playing';
   state.statusMsg = '';
@@ -149,6 +166,11 @@ function rebuild() {
     state.liquid = createRoomLiquid(world, rooms.splice(liquidRoomIndex, 1)[0]);
   }
   state.blocks.push(...createRoomObstacles(world, rooms));
+  state.blockByBody = new Map(state.blocks.map((block) => [block.body, block]));
+  state.liquidBodies = new Set(state.liquid.map((particle) => particle.body));
+  state.bombByBody = new Map(state.bombs.map((bomb) => [bomb.body, bomb]));
+  state.escapeCheckPending = true;
+  state.escapeCheckTimer = 0;
 
   updateHud();
 }
@@ -177,11 +199,33 @@ function destroyBlock(block) {
   world.destroyBody(block.body);
   const index = state.blocks.indexOf(block);
   if (index !== -1) state.blocks.splice(index, 1);
+  state.blockByBody.delete(block.body);
 
   state.score += 1;
   particles.spawnBlock(sx, sy, block);
 
   sound.playBlockBreak();
+}
+
+function scheduleSupportCheck() {
+  state.supportCheckPending = true;
+  state.escapeCheckPending = true;
+  state.escapeCheckTimer = 0;
+}
+
+function checkBlastSupports() {
+  const unsupported = ensureUnsupportedBlocksFall(world, state.blocks);
+  if (unsupported.length === 0) {
+    const moving = state.blocks.some((block) => {
+      const velocity = block.body.getLinearVelocity();
+      return (
+        Math.abs(velocity.x) >= 0.02 ||
+        Math.abs(velocity.y) >= 0.02 ||
+        Math.abs(block.body.getAngularVelocity()) >= 0.02
+      );
+    });
+    if (!moving) state.supportCheckPending = false;
+  }
 }
 
 function smash(wx, wy) {
@@ -233,15 +277,13 @@ function smash(wx, wy) {
       b.body.setFixedRotation(false);
     }
     b.body.applyLinearImpulse(
-      new Vec2(
-        (dx / d) * speed * mass * flowBoost,
-        ((dy / d) + 0.28) * speed * mass * flowBoost
-      ),
+      getExplosionImpulse(dx, dy, d, speed, mass, flowBoost),
       p,
       true
     );
     b.body.applyAngularImpulse((Math.random() - 0.5) * mass * 0.18 * falloff, true);
   }
+  scheduleSupportCheck();
   const sx = wx * PPM;
   const sy = (VIEW_TOP - wy) * PPM;
   particles.spawnBlast(sx, sy, blastRadius * PPM);
@@ -289,10 +331,7 @@ function explodeBomb(bomb) {
       b.body.setFixedRotation(false);
     }
     b.body.applyLinearImpulse(
-      new Vec2(
-        (dx / d) * speed * mass * flowBoost,
-        ((dy / d) + 0.28) * speed * mass * flowBoost
-      ),
+      getExplosionImpulse(dx, dy, d, speed, mass, flowBoost),
       bp,
       true
     );
@@ -319,10 +358,13 @@ function explodeBomb(bomb) {
   if (bIdx !== -1) state.blocks.splice(bIdx, 1);
   const boIdx = state.bombs.indexOf(bomb);
   if (boIdx !== -1) state.bombs.splice(boIdx, 1);
+  state.blockByBody.delete(bomb.body);
+  state.bombByBody.delete(bomb.body);
 
+  scheduleSupportCheck();
   const sx = wx * PPM;
   const sy = (VIEW_TOP - wy) * PPM;
-  particles.spawnBlast(sx, sy, blastRadius * PPM);
+  particles.spawnBombBlast(sx, sy, blastRadius * PPM);
   state.shake = Math.min(1.5, state.shake + 0.8);
   updateHud();
   sound.playExplosion();
@@ -419,7 +461,6 @@ function drawCrosshair(g, mouse) {
 
 let lastTime = performance.now();
 let accumulator = 0;
-let escapeCheckTimer = 0;
 
 function frame(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -431,6 +472,9 @@ function frame(now) {
     world.step(1 / 60, 8, 4);
     accumulator -= 1 / 60;
     steps += 1;
+    if (state.supportCheckPending) {
+      checkBlastSupports();
+    }
   }
   if (steps === 5) accumulator = 0;
 
@@ -453,11 +497,24 @@ function frame(now) {
     }
 
     // 检查是否可以逃出(每次爆破后延迟检测)
-    escapeCheckTimer += dt;
-    if (escapeCheckTimer > 0.3) {
-      escapeCheckTimer = 0;
+    if (state.escapeCheckPending) {
+      state.escapeCheckTimer += dt;
+    }
+    if (state.escapeCheckPending && state.escapeCheckTimer > 0.3) {
+      state.escapeCheckTimer = 0;
       if (state.bird.alive && !state.bird.escaped && !state.bird.flying) {
         state.bird.tryEscape(state.blocks);
+      }
+      const moving = state.blocks.some((block) => {
+        const velocity = block.body.getLinearVelocity();
+        return (
+          Math.abs(velocity.x) >= 0.02 ||
+          Math.abs(velocity.y) >= 0.02 ||
+          Math.abs(block.body.getAngularVelocity()) >= 0.02
+        );
+      });
+      if (state.bird.flying || !state.bird.alive || !moving) {
+        state.escapeCheckPending = false;
       }
     }
 
