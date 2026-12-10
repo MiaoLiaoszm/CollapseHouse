@@ -21,10 +21,17 @@ const settlingWorld = new World(new Vec2(0, -9.8));
 const floor = settlingWorld.createBody({ type: 'static', position: new Vec2(0, -0.5) });
 floor.createFixture({ shape: Box(8.5, 0.5) });
 const settlingLiquid = createRoomLiquid(settlingWorld, [{ x: 40, y: 40 }]);
+const initialXPositions = settlingLiquid.map(({ body }) => body.getPosition().x);
+const initialXSpread = Math.max(...initialXPositions) - Math.min(...initialXPositions);
 for (let i = 0; i < 600; i++) settlingWorld.step(1 / 60, 8, 4);
 assert.ok(
   settlingLiquid.every(({ body }) => body.isAwake()),
   'liquid bodies should remain awake after settling so they can flow into gaps'
+);
+const settledXPositions = settlingLiquid.map(({ body }) => body.getPosition().x);
+assert.ok(
+  Math.max(...settledXPositions) - Math.min(...settledXPositions) > initialXSpread + 0.02,
+  'liquid particles should break out of a rigid aligned stack'
 );
 
 console.log('Liquid-body limits passed.');

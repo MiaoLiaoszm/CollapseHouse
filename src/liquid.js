@@ -11,10 +11,16 @@ export function createRoomLiquid(world, room) {
 
   for (let i = 0; i < spotsToFill; i++) {
     const spot = room[Math.floor(i * room.length / spotsToFill)];
+    // Break the repeated grid pattern so particles don't settle into rigid columns.
+    const angle = ((spot.x * 13 + spot.y * 7) % 360) * Math.PI / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
     for (const offsetX of PARTICLE_OFFSETS) {
       for (const offsetY of PARTICLE_OFFSETS) {
-        const x = spot.x + offsetX;
-        const y = spot.y + offsetY;
+        const rotatedOffsetX = offsetX * cos - offsetY * sin;
+        const rotatedOffsetY = offsetX * sin + offsetY * cos;
+        const x = spot.x + rotatedOffsetX;
+        const y = spot.y + rotatedOffsetY;
         const body = world.createBody({
           type: 'dynamic',
           position: new Vec2(x / PPM, VIEW_TOP - y / PPM),
@@ -22,6 +28,7 @@ export function createRoomLiquid(world, room) {
           awake: true,
           allowSleep: false,
         });
+        body.setLinearVelocity(new Vec2(-rotatedOffsetY * 0.04, rotatedOffsetX * 0.04));
         body.setGravityScale(1.8);
         body.createFixture({
           shape: Circle(PARTICLE_RADIUS / PPM),
