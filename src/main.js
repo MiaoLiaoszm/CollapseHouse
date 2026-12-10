@@ -96,22 +96,10 @@ function setupWorld() {
 
     if (normalImpulse < 0.4) return;
 
-    const isLiquidA = state.liquidBodies.has(bA);
-    const isLiquidB = state.liquidBodies.has(bB);
     const isBlockA = state.blockByBody.has(bA);
     const isBlockB = state.blockByBody.has(bB);
     if (isBlockA || isBlockB) {
       state.supportCheckPending = true;
-    }
-
-    // 液体与任何物体接触 -> 不再播放水滴声
-    if (isLiquidA || isLiquidB) {
-      return;
-    }
-
-    // 方块与方块碰撞 -> 根据冲量播放撞击音
-    if (isBlockA && isBlockB) {
-      sound.playImpact(normalImpulse);
     }
   });
 }
