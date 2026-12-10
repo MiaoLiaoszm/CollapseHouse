@@ -1,4 +1,12 @@
-import { CHIP_COLORS, GROUND_SCREEN_Y } from './building.js';
+import { CHIP_COLORS, MAT_CHIP_COLORS, GROUND_SCREEN_Y } from './building.js';
+
+/* 各材质碎屑的观感: 玻璃碎成大量细小高速碎片, 金属少量火花, 石头厚重块, 木头中等 */
+const MAT_CHIP_STYLE = {
+  glass: { count: 2.4, speed: 1.6, size: 1, bounce: 1 },
+  wood:  { count: 1.2, speed: 1.1, size: 2, bounce: 1 },
+  stone: { count: 0.9, speed: 0.7, size: 3, bounce: 1 },
+  metal: { count: 0.5, speed: 1.3, size: 1, bounce: 1 },
+};
 
 export class Particles {
   constructor() {
@@ -10,18 +18,26 @@ export class Particles {
   }
 
   spawnBlock(sx, sy, block) {
-    const colors = CHIP_COLORS[block.key] || CHIP_COLORS.stoneM;
-    const count = Math.max(4, Math.min(12, Math.round((block.w * block.h) / 110)));
+    const colors = MAT_CHIP_COLORS[block.material]
+      || CHIP_COLORS[block.key]
+      || CHIP_COLORS.stoneM;
+    const style = MAT_CHIP_STYLE[block.material];
+    const baseCount = Math.max(4, Math.min(12, Math.round((block.w * block.h) / 110)));
+    const count = style
+      ? Math.max(3, Math.round(baseCount * style.count))
+      : baseCount;
 
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 30 + Math.random() * 130;
+      const spd = (30 + Math.random() * 130) * (style ? style.speed : 1);
       this.chips.push({
         x: sx + (Math.random() - 0.5) * block.w,
         y: sy + (Math.random() - 0.5) * block.h,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd - 40,
-        size: 2 + Math.floor(Math.random() * 3),
+        size: style
+          ? style.size + Math.floor(Math.random() * 2)
+          : 2 + Math.floor(Math.random() * 3),
         color: colors[Math.floor(Math.random() * colors.length)],
         life: 1.0 + Math.random() * 0.9,
         max: 1.9,

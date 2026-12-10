@@ -8,6 +8,7 @@ import {
   createTextures,
   generateCity,
   ensureUnsupportedBlocksFall,
+  getBlastProps,
 } from './building.js';
 import { Renderer } from './render.js';
 import { Particles } from './particles.js';
@@ -215,6 +216,89 @@ function checkBlastSupports() {
   }
 }
 
+/* ── 冲击波结算 ──
+ * 材质决定爆炸的影响方式, 每个构件再叠加独立随机抖动, 让结果带有不确定性:
+ *   1. 影响半径 = blastRadius × blastReach × 随机波动
+ *      → 玻璃被很远处的冲击波震到, 金属只有贴近爆心才反应
+ *   2. 直接摧毁半径 = destroyRadius × blastVuln × 随机波动
+ *      → 玻璃从更远处就被炸碎, 金属几乎要贴脸
+ *   3. 影响半径内未直接摧毁的构件按 fragility 概率碎裂
+ *      → 玻璃成片炸开, 石头金属基本只被推动
+ *   4. 冲击波速度 = 基础速度 × blastFactor × 随机波动
+ *      → 玻璃被掀飞很远, 金属只轻微晃动
+ *   5. 玻璃碎裂会带碎相邻玻璃, 形成连锁崩塌
+ */
+function applyBlast(wx, wy, { destroyRadius, blastRadius, rotationRadius, exclude = null }) {
+  const doomed = [];
+  for (const b of state.blocks) {
+    if (b.shape === 'bomb' || b === exclude) continue;
+    const p = b.body.getPosition();
+    const dx = p.x - wx;
+    const dy = p.y - wy;
+    const d2 = dx * dx + dy * dy;
+
+    const mat = getBlastProps(b.material);
+    const reach = blastRadius * mat.blastReach * (0.85 + Math.random() * 0.3);
+    if (d2 > reach * reach) continue;
+
+    const killRadius = destroyRadius * mat.blastVuln * (0.85 + Math.random() * 0.3);
+    if (d2 <= killRadius * killRadius) {
+      doomed.push(b);
+      continue;
+    }
+
+    const falloff = 1 - Math.sqrt(d2) / reach;
+    if (Math.random() < mat.fragility * falloff) doomed.push(b);
+  }
+
+  // 玻璃连锁: 被震碎的玻璃会带碎紧邻的玻璃, 玻璃结构因此成片塌落
+  const shatterChain = doomed.filter((b) => b.material === 'glass');
+  if (shatterChain.length > 0) {
+    for (const b of state.blocks) {
+      if (b.material !== 'glass' || b === exclude) continue;
+      if (doomed.includes(b)) continue;
+      const p = b.body.getPosition();
+      if (shatterChain.some((s) => {
+        const sp = s.body.getPosition();
+        const cx = p.x - sp.x;
+        const cy = p.y - sp.y;
+        return cx * cx + cy * cy <= 1.05 * 1.05;
+      })) doomed.push(b);
+    }
+  }
+
+  for (const b of doomed) destroyBlock(b);
+
+  for (const b of [...state.blocks, ...state.liquid]) {
+    if (b === exclude) continue;
+    const p = b.body.getPosition();
+    const dx = p.x - wx;
+    const dy = p.y - wy;
+    const d2 = dx * dx + dy * dy;
+    const mat = getBlastProps(b.material);
+    const reach = blastRadius * mat.blastReach;
+    if (d2 > reach * reach) continue;
+    const d = Math.sqrt(d2) || 0.001;
+    const falloff = 1 - d / reach;
+    const speedJitter = 0.7 + Math.random() * 0.6;
+    const speed = (1.4 + falloff * 5.6) * mat.blastFactor * speedJitter;
+    const flowBoost = b.kind === 'liquid' ? 2 : 1;
+    const mass = b.body.getMass();
+    if (
+      d <= rotationRadius * mat.blastVuln &&
+      (b.shape === 'wall' || b.shape === 'beam' || b.support)
+    ) {
+      b.body.setFixedRotation(false);
+    }
+    b.body.applyLinearImpulse(
+      getExplosionImpulse(dx, dy, d, speed, mass, flowBoost),
+      p,
+      true
+    );
+    b.body.applyAngularImpulse((Math.random() - 0.5) * mass * 0.18 * falloff, true);
+  }
+}
+
 function smash(wx, wy) {
   if (state.gameStatus !== 'playing') return;
 
@@ -236,40 +320,7 @@ function smash(wx, wy) {
   const blastRadius = 2.3;
   const rotationRadius = 1.65;
 
-  const doomed = [];
-  for (const b of state.blocks) {
-    if (b.shape === 'bomb') continue; // 炸弹不被普通点击销毁
-    const p = b.body.getPosition();
-    const dx = p.x - wx;
-    const dy = p.y - wy;
-    if (dx * dx + dy * dy <= destroyRadius * destroyRadius) doomed.push(b);
-  }
-  for (const b of doomed) destroyBlock(b);
-
-  for (const b of [...state.blocks, ...state.liquid]) {
-    const p = b.body.getPosition();
-    const dx = p.x - wx;
-    const dy = p.y - wy;
-    const d2 = dx * dx + dy * dy;
-    if (d2 > blastRadius * blastRadius) continue;
-    const d = Math.sqrt(d2) || 0.001;
-    const falloff = 1 - d / blastRadius;
-    const speed = 1.4 + falloff * 5.6;
-    const flowBoost = b.kind === 'liquid' ? 2 : 1;
-    const mass = b.body.getMass();
-    if (
-      d <= rotationRadius &&
-      (b.shape === 'wall' || b.shape === 'beam' || b.support)
-    ) {
-      b.body.setFixedRotation(false);
-    }
-    b.body.applyLinearImpulse(
-      getExplosionImpulse(dx, dy, d, speed, mass, flowBoost),
-      p,
-      true
-    );
-    b.body.applyAngularImpulse((Math.random() - 0.5) * mass * 0.18 * falloff, true);
-  }
+  applyBlast(wx, wy, { destroyRadius, blastRadius, rotationRadius });
   scheduleSupportCheck();
   const sx = wx * PPM;
   const sy = (VIEW_TOP - wy) * PPM;
@@ -287,43 +338,8 @@ function explodeBomb(bomb) {
   const destroyRadius = 1.5;
   const blastRadius = 3.0;
 
-  // 炸弹中心附近的方块被直接毁坏
-  const doomed = [];
-  for (const b of state.blocks) {
-    if (b === bomb) continue;
-    const bp = b.body.getPosition();
-    const dx = bp.x - wx;
-    const dy = bp.y - wy;
-    if (dx * dx + dy * dy <= destroyRadius * destroyRadius) doomed.push(b);
-  }
-  for (const b of doomed) destroyBlock(b);
-
-  // 冲击波吹动周围方块与液体
-  for (const b of [...state.blocks, ...state.liquid]) {
-    if (b === bomb) continue;
-    const bp = b.body.getPosition();
-    const dx = bp.x - wx;
-    const dy = bp.y - wy;
-    const d2 = dx * dx + dy * dy;
-    if (d2 > blastRadius * blastRadius) continue;
-    const d = Math.sqrt(d2) || 0.001;
-    const falloff = 1 - d / blastRadius;
-    const speed = 1.4 + falloff * 5.6;
-    const flowBoost = b.kind === 'liquid' ? 2 : 1;
-    const mass = b.body.getMass();
-    if (
-      d <= 1.65 &&
-      (b.shape === 'wall' || b.shape === 'beam' || b.support)
-    ) {
-      b.body.setFixedRotation(false);
-    }
-    b.body.applyLinearImpulse(
-      getExplosionImpulse(dx, dy, d, speed, mass, flowBoost),
-      bp,
-      true
-    );
-    b.body.applyAngularImpulse((Math.random() - 0.5) * mass * 0.18 * falloff, true);
-  }
+  // 炸弹中心附近的方块被直接毁坏, 冲击波吹动周围方块与液体
+  applyBlast(wx, wy, { destroyRadius, blastRadius, rotationRadius: 1.65, exclude: bomb });
 
   // 炸弹爆炸直接伤害小鸟(在爆炸危险半径内)
   if (state.bird && state.bird.alive && !state.bird.escaped) {

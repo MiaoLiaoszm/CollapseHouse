@@ -56,14 +56,47 @@ export const BLOCK_TYPES = {
 /* ── 材质系统 (参考愤怒的小鸟) ──
  * 木头/石头/玻璃/金属, 各有不同密度、摩擦力、恢复系数。
  * 石头重且硬, 木头中等, 玻璃轻易碎, 金属最重最难破坏。
+ *
+ * 抗爆相关参数:
+ *   blastReach  — 冲击波能够波及它的半径倍率, 越大越"远距离就受影响"
+ *   blastVuln   — 被直接摧毁的半径倍率, 越大越容易被炸毁
+ *   blastFactor — 冲击波吹动速度的倍率, 越大越容易被掀飞
+ *   fragility   — 在冲击波范围内随机碎裂的概率, 越大越脆
  */
 export const MATERIALS = {
-  stone: { density: 1.35, friction: 0.78, restitution: 0.02, color: '#c5d0e2', name: '石头' },
-  wood:  { density: 0.52, friction: 0.58, restitution: 0.05, color: '#d4a373', name: '木头' },
-  glass: { density: 0.30, friction: 0.10, restitution: 0.25, color: '#bfe3f0', name: '玻璃' },
-  metal: { density: 1.90, friction: 0.42, restitution: 0.03, color: '#b0b8c0', name: '金属' },
+  stone: {
+    density: 1.35, friction: 0.78, restitution: 0.02, color: '#c5d0e2', name: '石头',
+    blastReach: 0.85, blastVuln: 0.7, blastFactor: 0.55, fragility: 0.05,
+  },
+  wood: {
+    density: 0.52, friction: 0.58, restitution: 0.05, color: '#d4a373', name: '木头',
+    blastReach: 1.0, blastVuln: 0.9, blastFactor: 1.15, fragility: 0.3,
+  },
+  glass: {
+    density: 0.30, friction: 0.10, restitution: 0.25, color: '#bfe3f0', name: '玻璃',
+    blastReach: 1.25, blastVuln: 1.35, blastFactor: 1.9, fragility: 0.85,
+  },
+  metal: {
+    density: 1.90, friction: 0.42, restitution: 0.03, color: '#b0b8c0', name: '金属',
+    blastReach: 0.6, blastVuln: 0.45, blastFactor: 0.35, fragility: 0,
+  },
 };
 export const MATERIAL_KEYS = ['stone', 'wood', 'glass', 'metal'];
+
+/* 没有明确材质的构件(障碍物、液体等)使用中性抗爆参数 */
+const DEFAULT_BLAST = { blastReach: 1, blastVuln: 1, blastFactor: 1, fragility: 0.1 };
+
+export function getBlastProps(material) {
+  return MATERIALS[material] || DEFAULT_BLAST;
+}
+
+/* 材质对应的碎片颜色: 让爆炸/破碎的碎屑能看出材质差异 */
+export const MAT_CHIP_COLORS = {
+  stone: ['#c5d0e2', '#8892a0', '#5a6b7c', '#3d4a5e'],
+  wood:  ['#e3c9a5', '#c9a66b', '#9c743d', '#6b4a22'],
+  glass: ['#eaffff', '#d8f0f5', '#a8d8ea', '#7fb8c8'],
+  metal: ['#ffd77a', '#e0e4e8', '#9aa5af', '#6b7580'],
+};
 
 /* ── 材质纹理颜色 ── */
 const MAT_TEX = {
@@ -1384,6 +1417,9 @@ function moduleRoomTower(world, textures, blocks, baseX, rnd) {
       }
     }
 
+    // 按楼层分配墙体材质, 让同一幢建筑内出现明显的强度差异:
+    // 底层石墙(最抗爆), 中层木墙, 上层玻璃墙(一炸就成片碎裂)
+    const storyWallMat = ['stone', 'wood', 'glass'][row % 3];
     for (const xRel of wallXs) {
       addWall(world, textures, blocks, {
         baseX: storyBaseX,
@@ -1391,7 +1427,7 @@ function moduleRoomTower(world, textures, blocks, baseX, rnd) {
         yPx: levelY,
         cols: wallW / BLOCK_TYPES.brick.w,
         rows: roomH / BLOCK_TYPES.brick.h,
-      }, rnd, 'glass');
+      }, rnd, storyWallMat);
     }
 
     for (let col = 0; col < roomCols; col++) {
