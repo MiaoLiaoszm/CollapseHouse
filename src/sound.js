@@ -14,7 +14,6 @@ export class SoundManager {
 
     // 节流时间戳，避免高频触发导致声音混乱
     this._lastImpactTime = 0;
-    this._lastDripTime = 0;
   }
 
   /* 初始化音频上下文（需在用户交互后调用） */
@@ -139,46 +138,6 @@ export class SoundManager {
       // 大冲量额外叠加一声闷响
       this.tone(120, 'sine', 0.12, now + 0.02, { gain: 0.25, fade: true });
     }
-  }
-
-  /** 水滴音：液体粒子落地 */
-  playWaterDrip() {
-    if (!this.ctx) return;
-    this.resume();
-    const now = this.ctx.currentTime;
-    if (now - this._lastDripTime < 0.12) return; // 节流
-    this._lastDripTime = now;
-
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sine';
-    const g = this.ctx.createGain();
-    osc.connect(g);
-    g.connect(this.master);
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(80, now + 0.14);
-    g.gain.setValueAtTime(0.16, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-    osc.start(now);
-    osc.stop(now + 0.14);
-  }
-
-  /** 水花音：小鸟被液体淹没 */
-  playWaterSplash() {
-    if (!this.ctx) return;
-    this.resume();
-    const now = this.ctx.currentTime;
-    this.noise(0.3, now, { gain: 0.22, lowpass: true });
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sine';
-    const g = this.ctx.createGain();
-    osc.connect(g);
-    g.connect(this.master);
-    osc.frequency.setValueAtTime(110, now);
-    osc.frequency.exponentialRampToValueAtTime(35, now + 0.22);
-    g.gain.setValueAtTime(0.22, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-    osc.start(now);
-    osc.stop(now + 0.22);
   }
 
   /** 通关胜利音：上行琶音 */

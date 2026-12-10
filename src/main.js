@@ -71,7 +71,7 @@ function setupWorld() {
   });
   wallRight.createFixture({ shape: Box(0.2, 5.5), friction: 0.5 });
 
-  // 物理接触后解算：方块间碰撞音 + 液体落水滴声
+  // 物理接触后解算：方块间碰撞音
   world.on('post-solve', (contact, impulse) => {
     const normalImpulse = impulse && impulse.normalImpulses
       ? impulse.normalImpulses[0]
@@ -104,9 +104,8 @@ function setupWorld() {
       state.supportCheckPending = true;
     }
 
-    // 液体与任何物体接触 -> 水滴声
+    // 液体与任何物体接触 -> 不再播放水滴声
     if (isLiquidA || isLiquidB) {
-      sound.playWaterDrip();
       return;
     }
 
@@ -388,8 +387,7 @@ function gameLose(reason) {
   if (state.bird) state.bird.alive = false;
   state.shake = Math.min(2, state.shake + 1.2);
   updateHud();
-  if (reason.includes('液体')) sound.playWaterSplash();
-  else sound.playLose();
+  sound.playLose();
 }
 
 function toWorld(event) {

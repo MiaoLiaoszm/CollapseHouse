@@ -1315,6 +1315,7 @@ function moduleRoomTower(world, textures, blocks, baseX, rnd) {
   const storyStep = roomH + floorH + storyGap;
   const storyWidths = roomCounts.map((roomCols) => roomCols * roomW + (roomCols + 1) * wallW);
   const buildingW = Math.max(...storyWidths);
+  baseX = Math.round((VIEW_W - buildingW) / 2);
 
   for (let row = 0; row < roomRows; row++) {
     const roomCols = roomCounts[row];
