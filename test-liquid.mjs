@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { World, Vec2 } from 'planck';
+import { Box, World, Vec2 } from 'planck';
 import { createRoomLiquid } from './src/liquid.js';
 
 const world = new World(new Vec2(0, -9.8));
@@ -16,5 +16,15 @@ const largeRoom = Array.from({ length: 100 }, (_, i) => ({
 }));
 const largeLiquid = createRoomLiquid(world, largeRoom);
 assert.equal(largeLiquid.length, 128, 'large rooms should cap liquid bodies at 128');
+
+const settlingWorld = new World(new Vec2(0, -9.8));
+const floor = settlingWorld.createBody({ type: 'static', position: new Vec2(0, -0.5) });
+floor.createFixture({ shape: Box(8.5, 0.5) });
+const settlingLiquid = createRoomLiquid(settlingWorld, [{ x: 40, y: 40 }]);
+for (let i = 0; i < 600; i++) settlingWorld.step(1 / 60, 8, 4);
+assert.ok(
+  settlingLiquid.every(({ body }) => body.isAwake()),
+  'liquid bodies should remain awake after settling so they can flow into gaps'
+);
 
 console.log('Liquid-body limits passed.');

@@ -20,7 +20,7 @@ export function createRoomLiquid(world, room) {
           position: new Vec2(x / PPM, VIEW_TOP - y / PPM),
           linearDamping: 0.005,
           awake: true,
-          allowSleep: true,
+          allowSleep: false,
         });
         body.setGravityScale(1.8);
         body.createFixture({
