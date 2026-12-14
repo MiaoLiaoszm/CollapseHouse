@@ -77,7 +77,7 @@ export const MATERIALS = {
     blastReach: 1.25, blastVuln: 1.35, blastFactor: 1.9, fragility: 0.85,
   },
   metal: {
-    density: 1.90, friction: 0.42, restitution: 0.03, color: '#b0b8c0', name: '金属',
+    density: 1.90, friction: 0.42, restitution: 0.03, color: '#ffd87a', name: '金属',
     blastReach: 0.6, blastVuln: 0.45, blastFactor: 0.35, fragility: 0,
   },
 };
@@ -95,7 +95,7 @@ export const MAT_CHIP_COLORS = {
   stone: ['#c5d0e2', '#8892a0', '#5a6b7c', '#3d4a5e'],
   wood:  ['#e3c9a5', '#c9a66b', '#9c743d', '#6b4a22'],
   glass: ['#eaffff', '#d8f0f5', '#a8d8ea', '#7fb8c8'],
-  metal: ['#ffd77a', '#e0e4e8', '#9aa5af', '#6b7580'],
+  metal: ['#fff4c0', '#ffd87a', '#c9a23a', '#7a6020'],
 };
 
 /* ── 材质纹理颜色 ── */
@@ -103,7 +103,7 @@ const MAT_TEX = {
   stone: { light: '#c5d0e2', base: '#8892a0', shadow: '#5a6b7c', dark: '#3d4a5e', outline: '#1e2730' },
   wood:  { light: '#e3c9a5', base: '#c9a66b', shadow: '#9c743d', dark: '#6b4a22', outline: '#4a321a' },
   glass: { light: '#d8f0f5', base: '#a8d8ea', shadow: '#7fb8c8', dark: '#5a8ca0', outline: '#2a5a6a' },
-  metal: { light: '#e0e4e8', base: '#9aa5af', shadow: '#6b7580', dark: '#4a545e', outline: '#2a3238' },
+  metal: { light: '#fff4c0', base: '#ffd87a', shadow: '#c9a23a', dark: '#7a6020', outline: '#3d3010' },
 };
 
 /* ── 各材质的碎片颜色 ── */
@@ -173,7 +173,7 @@ function makeMaterialTexture(w, h, seed, material) {
 
   // 裂纹 (石头和金属更明显, 木头和玻璃较少)
   const crackChance = material === 'stone' || material === 'metal' ? 1 : 0.6;
-  const cracks = rnd() < crackChance ? (2 + Math.floor(rnd() * 3)) : 0;
+  const cracks = material === 'metal' ? 0 : (rnd() < crackChance ? (2 + Math.floor(rnd() * 3)) : 0);
   for (let c = 0; c < cracks; c++) {
     let startAngle = rnd() * Math.PI * 2;
     let startDist = rnd() * Math.min(w, h) * 0.4;
@@ -208,27 +208,91 @@ function makeMaterialTexture(w, h, seed, material) {
   }
 
   // 暗角
-  for (let i = 0; i < w * h * 0.04; i++) {
-    const px = Math.floor(rnd() * w);
-    const py = Math.floor(rnd() * h);
-    g.fillStyle = tc.dark;
-    g.globalAlpha = 0.08 + rnd() * 0.12;
-    g.fillRect(px, py, 1, 1);
-    g.globalAlpha = 1;
+  if (material === 'metal') {
+    // 金属发亮高光带 — 模拟金属表面强反光
+    const bandY = 1 + Math.floor(rnd() * Math.max(1, h - 2));
+    const bandH = 2 + Math.floor(rnd() * 2);
+    const bandGrad = g.createLinearGradient(0, bandY, 0, bandY + bandH);
+    bandGrad.addColorStop(0, 'rgba(255,250,220,0)');
+    bandGrad.addColorStop(0.5, 'rgba(255,250,220,0.7)');
+    bandGrad.addColorStop(1, 'rgba(255,250,220,0)');
+    g.fillStyle = bandGrad;
+    g.fillRect(0, bandY, w, bandH);
+
+    // 第二条细高光
+    const bandY2 = h - 3 - Math.floor(rnd() * Math.max(1, h - 5));
+    g.fillStyle = 'rgba(255,250,220,0.35)';
+    g.fillRect(0, bandY2, w, 1);
+
+    // 铆钉细节 — 四角各一颗
+    const rivetColor = '#fff4c0';
+    const rivetShadow = '#7a6020';
+    const rivets = [
+      [3, 3], [w - 4, 3], [3, h - 4], [w - 4, h - 4],
+    ];
+    for (const [rx, ry] of rivets) {
+      if (w < 12 || h < 12) break;
+      g.fillStyle = rivetShadow;
+      g.fillRect(rx - 1, ry, 3, 1);
+      g.fillRect(rx, ry - 1, 1, 3);
+      g.fillStyle = rivetColor;
+      g.fillRect(rx, ry, 1, 1);
+    }
+
+    // 随机额外铆钉 (大块金属上)
+    if (w >= 20 && h >= 16) {
+      const extra = 1 + Math.floor(rnd() * 2);
+      for (let i = 0; i < extra; i++) {
+        const rx = 6 + Math.floor(rnd() * (w - 12));
+        const ry = 6 + Math.floor(rnd() * (h - 12));
+        g.fillStyle = rivetShadow;
+        g.fillRect(rx - 1, ry, 3, 1);
+        g.fillRect(rx, ry - 1, 1, 3);
+        g.fillStyle = rivetColor;
+        g.fillRect(rx, ry, 1, 1);
+      }
+    }
+  } else {
+    for (let i = 0; i < w * h * 0.04; i++) {
+      const px = Math.floor(rnd() * w);
+      const py = Math.floor(rnd() * h);
+      g.fillStyle = tc.dark;
+      g.globalAlpha = 0.08 + rnd() * 0.12;
+      g.fillRect(px, py, 1, 1);
+      g.globalAlpha = 1;
+    }
   }
 
-  // 水平纹理线
-  g.fillStyle = 'rgba(255,255,255,0.03)';
-  for (let y = 0; y < h; y += 5 + rnd() * 4) {
-    g.fillRect(0, y, w, 1);
+  // 水平纹理线 / 金属拉丝纹
+  if (material === 'metal') {
+    // 金属拉丝 — 密集细横线
+    g.fillStyle = 'rgba(255,240,180,0.08)';
+    for (let y = 0; y < h; y += 2) {
+      g.fillRect(0, y, w, 1);
+    }
+  } else {
+    g.fillStyle = 'rgba(255,255,255,0.03)';
+    for (let y = 0; y < h; y += 5 + rnd() * 4) {
+      g.fillRect(0, y, w, 1);
+    }
   }
 
   // 高光边缘 + 外描边
-  g.fillStyle = 'rgba(255,255,255,0.07)';
-  g.fillRect(0, 0, w, 1);
-  g.fillRect(0, h - 1, w, 1);
-  g.fillRect(0, 0, 1, h);
-  g.fillRect(w - 1, 0, 1, h);
+  if (material === 'metal') {
+    // 金属: 强发光高光边
+    g.fillStyle = 'rgba(255,250,220,0.55)';
+    g.fillRect(0, 0, w, 1);
+    g.fillRect(0, 0, 1, h);
+    g.fillStyle = 'rgba(255,240,180,0.3)';
+    g.fillRect(0, h - 1, w, 1);
+    g.fillRect(w - 1, 0, 1, h);
+  } else {
+    g.fillStyle = 'rgba(255,255,255,0.07)';
+    g.fillRect(0, 0, w, 1);
+    g.fillRect(0, h - 1, w, 1);
+    g.fillRect(0, 0, 1, h);
+    g.fillRect(w - 1, 0, 1, h);
+  }
 
   g.fillStyle = tc.outline;
   g.fillRect(0, 0, w, 1);
