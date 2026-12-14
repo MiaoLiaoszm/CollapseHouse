@@ -735,8 +735,8 @@ export function deformMetalBlock(block, loadDirection) {
   const original = block.originalPlasticVertices || getLocalPixelVertices(block);
   const current = block.plasticVertices || original.map((vertex) => [...vertex]);
   const maxProjection = Math.max(...current.map(([x, y]) => x * nx + y * ny));
-  const edgeTolerance = Math.max(0.35, Math.min(block.w, block.h) * 0.05);
-  const maxDent = Math.min(block.w, block.h) * 0.32;
+  const edgeTolerance = Math.max(0.35, Math.min(block.w, block.h) * 0.35);
+  const maxDent = Math.min(block.w, block.h) * 0.7;
   const next = current.map((vertex) => [...vertex]);
   let changed = false;
 
@@ -744,7 +744,7 @@ export function deformMetalBlock(block, loadDirection) {
     const [x, y] = current[i];
     if (maxProjection - (x * nx + y * ny) > edgeTolerance) continue;
     const displacement = Math.hypot(original[i][0] - x, original[i][1] - y);
-    const amount = Math.min(0.12, maxDent - displacement);
+    const amount = Math.min(2.5, maxDent - displacement);
     if (amount <= 1e-6) continue;
     next[i][0] -= nx * amount;
     next[i][1] -= ny * amount;

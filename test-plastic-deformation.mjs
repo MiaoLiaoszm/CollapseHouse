@@ -18,6 +18,14 @@ assert.deepEqual(block.plasticVertices, firstDeformation, 'deformation should no
 
 for (let i = 0; i < 100; i++) deformMetalBlock(block, { x: 0, y: -1 });
 assert.equal(deformMetalBlock(block, { x: 0, y: -1 }), false, 'deformation should have a safe limit');
+const maxVertexDisplacement = Math.max(...block.plasticVertices.map((vertex, index) =>
+  Math.hypot(
+    vertex[0] - block.originalPlasticVertices[index][0],
+    vertex[1] - block.originalPlasticVertices[index][1],
+  ),
+));
+assert.ok(maxVertexDisplacement > 7.2, 'metal should deform more than the previous limit');
+assert.ok(maxVertexDisplacement <= 11.2 + 1e-6, 'metal deformation should stay within the new safe limit');
 
 for (const [shape, width, height] of [
   ['triangle', 32, 32],
@@ -40,7 +48,12 @@ woodBody.createFixture({ shape: Box(0.5, 0.25), density: 0.52 });
 const woodBlock = { body: woodBody, material: 'wood', shape: 'rect', w: 32, h: 16 };
 assert.equal(deformMetalBlock(woodBlock, { x: 0, y: -1 }), false);
 
-const contactWorld = new World(new Vec2(0, 0));
+const contactWorld = new World(new Vec2(0, -9.8));
+const floorBody = contactWorld.createBody({
+  type: 'static',
+  position: new Vec2(0, -0.5),
+});
+floorBody.createFixture({ shape: Box(2, 0.25) });
 const contactMetalBody = contactWorld.createBody({ type: 'dynamic' });
 contactMetalBody.createFixture({ shape: Box(0.5, 0.25), density: 1.9 });
 const contactMetalBlock = {
@@ -50,6 +63,12 @@ const contactMetalBlock = {
   w: 32,
   h: 16,
 };
+const upperBody = contactWorld.createBody({
+  type: 'dynamic',
+  position: new Vec2(0, 0.5),
+});
+upperBody.createFixture({ shape: Box(0.5, 0.25), density: 2 });
+const upperBlock = { body: upperBody, material: 'wood' };
 const liquidBody = contactWorld.createBody({
   type: 'dynamic',
   position: new Vec2(0.65, 0),
@@ -57,19 +76,59 @@ const liquidBody = contactWorld.createBody({
 liquidBody.createFixture({ shape: Circle(0.15), density: 0.45, restitution: 0 });
 liquidBody.setLinearVelocity(new Vec2(-1, 0));
 let liquidContactDetected = false;
-contactWorld.on('post-solve', (contact) => {
+let liquidContactThisStep = false;
+let sideContactDetected = false;
+let structuralLoadDetected = false;
+let deformationFrames = 0;
+let currentLoad = { x: 0, y: 0 };
+contactWorld.on('post-solve', (contact, impulse) => {
   const bodyA = contact.getFixtureA().getBody();
   const bodyB = contact.getFixtureB().getBody();
-  if (bodyA !== contactMetalBody && bodyB !== contactMetalBody) return;
   const worldManifold = contact.getWorldManifold(null);
   if (!worldManifold) return;
-  assert.ok(Math.abs(worldManifold.normal.x) > 0.9, 'liquid should touch the metal side');
-  contactWorld.queueUpdate(() => {
-    liquidContactDetected = deformMetalBlock(contactMetalBlock, { x: 0, y: -1 });
-  });
-});
-contactWorld.step(1 / 60);
-assert.equal(liquidContactDetected, true, 'liquid contact should permanently deform a metal body');
-assert.ok(contactMetalBlock.plasticVertices[2][1] < 8, 'structural load direction, not liquid contact side, should determine the dent');
+  const metalIsA = bodyA === contactMetalBody;
+  const metalIsB = bodyB === contactMetalBody;
+  if (!metalIsA && !metalIsB) return;
 
-console.log('Liquid-induced metal deformation is permanent, bounded, and material-specific.');
+  if ((metalIsA && bodyB === liquidBody) || (metalIsB && bodyA === liquidBody)) {
+    liquidContactDetected = true;
+    liquidContactThisStep = true;
+    if (Math.abs(worldManifold.normal.x) > 0.9) sideContactDetected = true;
+  }
+
+  const otherBody = metalIsA ? bodyB : bodyA;
+  if (otherBody !== upperBody) return;
+  const sign = metalIsA ? -1 : 1;
+  const pointCount = contact.getManifold().pointCount;
+  const impulses = impulse && impulse.normalImpulses ? impulse.normalImpulses : [];
+  const centerY = contactMetalBody.getWorldCenter().y;
+  for (let i = 0; i < pointCount; i++) {
+    if (worldManifold.points[i].y <= centerY) continue;
+    const magnitude = impulses[i] || 0;
+    const forceY = worldManifold.normal.y * sign * magnitude;
+    if (forceY >= 0) continue;
+    currentLoad.x += worldManifold.normal.x * sign * magnitude;
+    currentLoad.y += forceY;
+    structuralLoadDetected = true;
+  }
+});
+for (let i = 0; i < 90; i++) {
+  currentLoad = { x: 0, y: 0 };
+  liquidContactThisStep = false;
+  contactWorld.step(1 / 60, 8, 4);
+  if (!liquidContactThisStep) continue;
+  const magnitude = Math.hypot(currentLoad.x, currentLoad.y);
+  const loadDirection = magnitude > 1e-6
+    ? { x: currentLoad.x / magnitude, y: currentLoad.y / magnitude }
+    : { x: 0, y: -1 };
+  if (deformMetalBlock(contactMetalBlock, loadDirection)) deformationFrames++;
+}
+assert.equal(liquidContactDetected, true, 'liquid should signal the loaded metal body');
+assert.equal(sideContactDetected, true, 'the liquid signal should come from the side');
+assert.equal(structuralLoadDetected, true, 'the upper structure should apply a downward load');
+assert.ok(deformationFrames > 0, 'structural load should produce permanent deformation');
+const finalTop = Math.max(...contactMetalBlock.plasticVertices.map((vertex) => vertex[1]));
+assert.ok(finalTop < 8, 'the upper surface should compress under structural load, not at the liquid contact side');
+assert.ok(8 - finalTop >= 10, 'the loaded metal should visibly compress by at least 10px');
+
+console.log(`Side liquid contact caused ${deformationFrames} load-directed dents; metal top compressed by ${(8 - finalTop).toFixed(1)}px.`);
