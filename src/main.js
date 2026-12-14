@@ -402,10 +402,13 @@ function toWorld(event) {
 }
 
 function fitCanvas() {
-  const scale = Math.max(
-    1,
-    Math.floor(Math.min((window.innerWidth - 36) / VIEW_W, (window.innerHeight - 36) / VIEW_H))
-  );
+  const styles = getComputedStyle(document.body);
+  const safeWidth = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
+  const safeHeight = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
+  const availableWidth = Math.max(1, window.innerWidth - safeWidth - 24);
+  const availableHeight = Math.max(1, window.innerHeight - safeHeight - 24);
+  const fitScale = Math.min(availableWidth / VIEW_W, availableHeight / VIEW_H);
+  const scale = fitScale >= 2 ? Math.floor(fitScale) : fitScale;
   canvas.style.width = `${VIEW_W * scale}px`;
   canvas.style.height = `${VIEW_H * scale}px`;
 }
