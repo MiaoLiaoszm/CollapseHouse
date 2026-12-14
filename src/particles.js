@@ -138,6 +138,27 @@ export class Particles {
     }
   }
 
+  spawnDefuseSmoke(sx, sy) {
+    const smokeColors = ['#ffffff', '#f8f8f8', '#ececec', '#f2f2f2'];
+    for (let i = 0; i < 18; i++) {
+      const life = 0.9 + Math.random() * 0.6;
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 8 + Math.random() * 16;
+      this.smoke.push({
+        x: sx + (Math.random() - 0.5) * 6,
+        y: sy + (Math.random() - 0.5) * 6,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 12,
+        radius: 3 + Math.random() * 5,
+        growth: 6 + Math.random() * 8,
+        color: smokeColors[Math.floor(Math.random() * smokeColors.length)],
+        life,
+        max: life,
+        alpha: 0.72,
+      });
+    }
+  }
+
   update(dt) {
     this.flash = Math.max(0, this.flash - dt * 5);
 

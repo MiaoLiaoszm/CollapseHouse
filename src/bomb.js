@@ -46,6 +46,8 @@ export function createBomb(world, spot) {
     shape: 'bomb',
     radius: BOMB_R,
     exploded: false,
+    defused: false,
+    defuseTimer: 0,
   };
 }
 

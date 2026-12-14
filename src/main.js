@@ -50,8 +50,7 @@ const state = {
   supportCheckPending: false,
   escapeCheckPending: false,
   escapeCheckTimer: 0,
-  emberSpawnTimer: 2 + Math.random() * 4,
-  selectedMaterial: 'wood',
+  emberSpawnTimer: 2 + Math.random() * 4,  selectedMaterial: 'wood',
   selectedStructure: null,
   toolbarCollapsed: false,
 };
@@ -92,8 +91,14 @@ function setupWorld() {
     const bombA = state.bombByBody.get(bA);
     const bombB = state.bombByBody.get(bB);
     const bomb = bombA || bombB;
-    if (bomb && !bomb.exploded) {
+    if (bomb && !bomb.exploded && !bomb.defused) {
       const otherBody = bombA ? bB : bA;
+      // 绿色液体接触炸弹 → 炸弹失效（不爆炸，散发白雾后消失）
+      if (state.liquidBodies.has(otherBody)) {
+        bomb.defused = true;
+        world.queueUpdate(() => defuseBomb(bomb));
+        return;
+      }
       const otherBlock = state.blockByBody.get(otherBody);
       if (otherBlock && otherBlock.shape !== 'bomb') {
         const velocity = otherBlock.body.getLinearVelocity();
@@ -293,6 +298,23 @@ function updateBurningBlocks(dt) {
   }
 }
 
+function updateDefusedBombs(dt) {
+  for (const bomb of [...state.bombs]) {
+    if (!bomb.defused || bomb.exploded) continue;
+    bomb.defuseTimer -= dt;
+    if (bomb.defuseTimer <= 0) {
+      // 从世界与数组中移除失效炸弹（不爆炸、不计分、不产生碎片）
+      world.destroyBody(bomb.body);
+      const bIdx = state.blocks.indexOf(bomb);
+      if (bIdx !== -1) state.blocks.splice(bIdx, 1);
+      const boIdx = state.bombs.indexOf(bomb);
+      if (boIdx !== -1) state.bombs.splice(boIdx, 1);
+      state.blockByBody.delete(bomb.body);
+      state.bombByBody.delete(bomb.body);
+    }
+  }
+}
+
 function scheduleSupportCheck() {
   state.supportCheckPending = true;
   state.escapeCheckPending = true;
@@ -402,7 +424,7 @@ function smash(wx, wy) {
 
   // 直接点中炸弹：立即引爆，不做常规破坏
   for (const bomb of state.bombs) {
-    if (bomb.exploded) continue;
+    if (bomb.exploded || bomb.defused) continue;
     const p = bomb.body.getPosition();
     const dx = p.x - wx;
     const dy = p.y - wy;
@@ -427,6 +449,19 @@ function smash(wx, wy) {
   updateHud();
 
   sound.playExplosion();
+}
+
+function defuseBomb(bomb) {
+  if (bomb.exploded) return;
+  const p = bomb.body.getPosition();
+  const sx = p.x * PPM;
+  const sy = (VIEW_TOP - p.y) * PPM;
+
+  // 散发白雾粒子
+  particles.spawnDefuseSmoke(sx, sy);
+
+  // 短暂延迟后从世界与数组中移除炸弹（不爆炸、不伤害小鸟、不计分）
+  bomb.defuseTimer = 0.6;
 }
 
 function explodeBomb(bomb) {
@@ -756,6 +791,7 @@ function frame(now) {
   particles.update(dt);
   checkEmberCollisions();
   updateBurningBlocks(dt);
+  updateDefusedBombs(dt);
   state.shake = Math.max(0, state.shake - dt * 4.5);
   state.winFlash = Math.max(0, state.winFlash - dt * 0.8);
   state.loseFlash = Math.max(0, state.loseFlash - dt * 0.8);
