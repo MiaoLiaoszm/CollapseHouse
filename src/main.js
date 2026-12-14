@@ -170,7 +170,7 @@ function rebuild() {
     const liquidRoomIndex = Math.floor(Math.random() * rooms.length);
     state.liquid = createRoomLiquid(world, rooms.splice(liquidRoomIndex, 1)[0]);
   }
-  state.blocks.push(...createRoomObstacles(world, rooms));
+  state.blocks.push(...createRoomObstacles(world, rooms, state.blocks));
   state.blockByBody = new Map(state.blocks.map((block) => [block.body, block]));
   state.liquidBodies = new Set(state.liquid.map((particle) => particle.body));
   state.bombByBody = new Map(state.bombs.map((bomb) => [bomb.body, bomb]));

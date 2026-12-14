@@ -55,6 +55,23 @@ function overlapsPlacedObject(spot, dimensions, placed) {
   );
 }
 
+function overlapsSolidObject(spot, dimensions, blocks) {
+  return blocks.some((block) => {
+    const position = block.body.getPosition();
+    const angle = block.body.getAngle();
+    const cos = Math.abs(Math.cos(angle));
+    const sin = Math.abs(Math.sin(angle));
+    const width = block.w * cos + block.h * sin;
+    const height = block.w * sin + block.h * cos;
+    const centerX = position.x * PPM;
+    const centerY = (VIEW_TOP - position.y) * PPM;
+    return (
+      Math.abs(spot.x - centerX) < (dimensions.w + width) / 2 + 2 &&
+      Math.abs(spot.y - centerY) < (dimensions.h + height) / 2 + 2
+    );
+  });
+}
+
 function createObstacle(world, spot, variant, dimensions) {
   const body = world.createBody({
     type: 'dynamic',
@@ -92,7 +109,7 @@ function createObstacle(world, spot, variant, dimensions) {
   };
 }
 
-export function createRoomObstacles(world, rooms) {
+export function createRoomObstacles(world, rooms, solidBlocks = []) {
   const obstacles = [];
 
   for (const room of rooms) {
@@ -105,7 +122,10 @@ export function createRoomObstacles(world, rooms) {
       const spot = candidates.splice(index, 1)[0];
       const variant = VARIANTS[Math.floor(Math.random() * VARIANTS.length)];
       const dimensions = getDimensions(variant);
-      if (overlapsPlacedObject(spot, dimensions, placed)) continue;
+      if (
+        overlapsPlacedObject(spot, dimensions, placed) ||
+        overlapsSolidObject(spot, dimensions, solidBlocks)
+      ) continue;
 
       obstacles.push(createObstacle(world, spot, variant, dimensions));
       placed.push({ x: spot.x, y: spot.y, ...dimensions });
