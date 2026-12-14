@@ -34,6 +34,29 @@
         </p>
       </div>
     </div>
+    <section id="build-toolbar" class="build-toolbar" aria-label="建造工具栏">
+      <div class="build-toolbar-header">
+        <strong>建造工具</strong>
+        <button id="build-toolbar-toggle" type="button" aria-expanded="true">收起</button>
+      </div>
+      <div id="build-toolbar-panel" class="build-toolbar-panel">
+        <div class="build-toolbar-row" role="group" aria-label="选择材质">
+          <span class="build-toolbar-label">材质</span>
+          <button type="button" data-build-material="stone" aria-pressed="false">石头</button>
+          <button type="button" data-build-material="wood" aria-pressed="true">木头</button>
+          <button type="button" data-build-material="glass" aria-pressed="false">玻璃</button>
+          <button type="button" data-build-material="metal" aria-pressed="false">金属</button>
+        </div>
+        <div class="build-toolbar-row" role="group" aria-label="选择结构">
+          <span class="build-toolbar-label">结构</span>
+          <button type="button" data-build-structure="horizontal" aria-pressed="false">1×4 横</button>
+          <button type="button" data-build-structure="vertical" aria-pressed="false">1×4 竖</button>
+          <button type="button" data-build-structure="square" aria-pressed="false">2×2</button>
+          <button id="build-cancel" type="button">取消</button>
+        </div>
+        <div id="build-toolbar-hint" class="build-toolbar-hint">选择结构后，点击场景放置 · Esc 取消</div>
+      </div>
+    </section>
     <script data-dev-guard>
       if (location.protocol === 'file:') {
         document.querySelector('.file-notice').removeAttribute('hidden');

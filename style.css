@@ -159,6 +159,105 @@ canvas {
   border: 1px solid #24384a;
 }
 
+.build-toolbar {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 8px);
+  width: min(560px, calc(100vw - 24px));
+  transform: translateX(-50%);
+  color: #e8eef5;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.build-toolbar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 4px 8px;
+  background: rgba(15, 23, 33, 0.96);
+  border: 1px solid #334455;
+  border-radius: 6px 6px 0 0;
+}
+
+.build-toolbar-header button,
+.build-toolbar-panel button {
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid #425569;
+  border-radius: 4px;
+  background: #1c2938;
+  color: #d7e2ee;
+  font: inherit;
+  touch-action: manipulation;
+}
+
+.build-toolbar-header button {
+  min-height: 24px;
+}
+
+.build-toolbar-panel {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  background: rgba(9, 14, 21, 0.94);
+  border: 1px solid #334455;
+  border-top: 0;
+  border-radius: 0 0 6px 6px;
+}
+
+.build-toolbar[hidden] {
+  display: none;
+}
+
+.build-toolbar[data-collapsed="true"] .build-toolbar-header {
+  border-radius: 6px;
+}
+
+.build-toolbar[data-collapsed="true"] .build-toolbar-panel {
+  display: none;
+}
+
+.build-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.build-toolbar-label {
+  flex: 0 0 42px;
+  color: #9fb0c0;
+}
+
+.build-toolbar-panel button[aria-pressed="true"] {
+  border-color: #ffd76a;
+  background: #534522;
+  color: #ffe08a;
+}
+
+.build-toolbar-panel button:hover,
+.build-toolbar-header button:hover {
+  border-color: #8fa8bf;
+}
+
+.build-toolbar-panel button:focus-visible,
+.build-toolbar-header button:focus-visible {
+  outline: 2px solid #ffd76a;
+  outline-offset: 1px;
+}
+
+.build-toolbar-hint {
+  min-height: 16px;
+  color: #b7c5d3;
+  font-size: 10px;
+}
+
+body.build-toolbar-open {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 146px);
+}
+
 @media (max-width: 520px), (pointer: coarse) {
   #hud {
     padding: 8px;
@@ -187,5 +286,22 @@ canvas {
   .badge {
     font-size: 8px;
     letter-spacing: 1px;
+  }
+
+  .build-toolbar {
+    width: calc(100vw - 16px);
+    font-size: 11px;
+  }
+
+  .build-toolbar-row {
+    gap: 4px;
+  }
+
+  .build-toolbar-label {
+    flex-basis: 38px;
+  }
+
+  .build-toolbar-panel button {
+    padding: 4px 7px;
   }
 }

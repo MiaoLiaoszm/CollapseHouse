@@ -477,6 +477,18 @@ export class Renderer {
             );
           }
         }
+      } else if (b.shape === 'placed') {
+        for (let row = 0; row < b.rows; row++) {
+          for (let column = 0; column < b.columns; column++) {
+            g.drawImage(
+              b.tex,
+              -b.w / 2 + column * b.cellSize,
+              -b.h / 2 + row * b.cellSize,
+              b.cellSize,
+              b.cellSize
+            );
+          }
+        }
       } else {
         g.drawImage(b.tex, -b.w / 2, -b.h / 2);
       }

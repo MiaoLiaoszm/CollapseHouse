@@ -8,6 +8,7 @@ import {
   createTextures,
   generateCity,
   ensureUnsupportedBlocksFall,
+  MATERIALS,
   getBlastProps,
 } from './building.js';
 import { Renderer } from './render.js';
@@ -24,6 +25,11 @@ ctx.imageSmoothingEnabled = false;
 
 const scoreEl = document.getElementById('score');
 const statusEl = document.getElementById('status');
+const BUILD_STRUCTURES = {
+  horizontal: { rows: 1, columns: 4, label: '1×4 横' },
+  vertical: { rows: 4, columns: 1, label: '1×4 竖' },
+  square: { rows: 2, columns: 2, label: '2×2' },
+};
 
 const state = {
   blocks: [],
@@ -45,6 +51,9 @@ const state = {
   escapeCheckPending: false,
   escapeCheckTimer: 0,
   emberSpawnTimer: 2 + Math.random() * 4,
+  selectedMaterial: 'wood',
+  selectedStructure: null,
+  toolbarCollapsed: false,
 };
 
 let world;
@@ -502,6 +511,115 @@ function fitCanvas() {
   canvas.style.height = `${VIEW_H * scale}px`;
 }
 
+function placeStructure(x, y) {
+  const layout = BUILD_STRUCTURES[state.selectedStructure];
+  if (!layout) return;
+
+  const cellSize = 16;
+  const w = layout.columns * cellSize;
+  const h = layout.rows * cellSize;
+  const material = MATERIALS[state.selectedMaterial];
+  const body = world.createBody({
+    type: 'dynamic',
+    position: new Vec2(x, y),
+    linearDamping: 0.05,
+    angularDamping: 0.35,
+    awake: true,
+    allowSleep: true,
+  });
+  body.createFixture({
+    shape: Box(w / 2 / PPM, h / 2 / PPM),
+    density: material.density,
+    friction: material.friction,
+    restitution: material.restitution,
+  });
+
+  const variants = textures[state.selectedMaterial].stoneS;
+  const block = {
+    body,
+    key: 'stoneS',
+    w,
+    h,
+    shape: 'placed',
+    material: state.selectedMaterial,
+    tex: variants[Math.floor(Math.random() * variants.length)],
+    rows: layout.rows,
+    columns: layout.columns,
+    cellSize,
+    deco: null,
+    flipX: false,
+  };
+  state.blocks.push(block);
+  state.blockByBody.set(body, block);
+  scheduleSupportCheck();
+}
+
+function refreshBuildToolbar() {
+  const toolbar = document.getElementById('build-toolbar');
+  const toggleButton = document.getElementById('build-toolbar-toggle');
+  if (!toolbar || !toggleButton) return;
+
+  toolbar.dataset.collapsed = String(state.toolbarCollapsed);
+  toggleButton.textContent = state.toolbarCollapsed ? '展开' : '收起';
+  toggleButton.setAttribute('aria-expanded', String(!state.toolbarCollapsed));
+  document.body.classList.toggle('build-toolbar-open', !state.toolbarCollapsed);
+
+  for (const button of document.querySelectorAll('[data-build-material]')) {
+    button.setAttribute(
+      'aria-pressed',
+      String(button.dataset.buildMaterial === state.selectedMaterial)
+    );
+  }
+  for (const button of document.querySelectorAll('[data-build-structure]')) {
+    button.setAttribute(
+      'aria-pressed',
+      String(button.dataset.buildStructure === state.selectedStructure)
+    );
+  }
+
+  const hint = document.getElementById('build-toolbar-hint');
+  if (hint) {
+    hint.textContent = state.selectedStructure
+      ? `${MATERIALS[state.selectedMaterial].name} ${BUILD_STRUCTURES[state.selectedStructure].label} · 点击场景放置 · Esc 取消`
+      : '选择结构后，点击场景放置 · Esc 取消';
+  }
+}
+
+function setupBuildToolbar() {
+  const toggleButton = document.getElementById('build-toolbar-toggle');
+  const cancelButton = document.getElementById('build-cancel');
+  if (!toggleButton) return;
+
+  toggleButton.addEventListener('click', () => {
+    state.toolbarCollapsed = !state.toolbarCollapsed;
+    if (state.toolbarCollapsed) state.selectedStructure = null;
+    refreshBuildToolbar();
+    fitCanvas();
+  });
+
+  for (const button of document.querySelectorAll('[data-build-material]')) {
+    button.addEventListener('click', () => {
+      state.selectedMaterial = button.dataset.buildMaterial;
+      refreshBuildToolbar();
+    });
+  }
+  for (const button of document.querySelectorAll('[data-build-structure]')) {
+    button.addEventListener('click', () => {
+      const structure = button.dataset.buildStructure;
+      state.selectedStructure = state.selectedStructure === structure ? null : structure;
+      refreshBuildToolbar();
+    });
+  }
+  if (cancelButton) {
+    cancelButton.addEventListener('click', () => {
+      state.selectedStructure = null;
+      refreshBuildToolbar();
+    });
+  }
+
+  refreshBuildToolbar();
+}
+
 canvas.addEventListener('pointerdown', (event) => {
   event.preventDefault();
   // 首次交互激活音频上下文（浏览器自动播放策略要求）
@@ -512,6 +630,10 @@ canvas.addEventListener('pointerdown', (event) => {
     return;
   }
   const p = toWorld(event);
+  if (state.selectedStructure) {
+    placeStructure(p.x, p.y);
+    return;
+  }
   state.mouse = { x: p.px, y: p.py };
   smash(p.x, p.y);
 });
@@ -531,6 +653,10 @@ canvas.addEventListener('contextmenu', (event) => {
 
 window.addEventListener('keydown', (event) => {
   if (event.key === 'r' || event.key === 'R') rebuild();
+  if (event.key === 'Escape' && state.selectedStructure) {
+    state.selectedStructure = null;
+    refreshBuildToolbar();
+  }
 });
 
 window.addEventListener('resize', fitCanvas);
@@ -676,6 +802,7 @@ function init() {
   renderer = new Renderer(ctx);
   particles = new Particles();
   rebuild();
+  setupBuildToolbar();
   fitCanvas();
   requestAnimationFrame(frame);
 }
