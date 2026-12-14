@@ -77,7 +77,7 @@ export const MATERIALS = {
     blastReach: 1.25, blastVuln: 1.35, blastFactor: 1.9, fragility: 0.85,
   },
   metal: {
-    density: 1.90, friction: 0.42, restitution: 0.03, color: '#7395a8', name: '金属',
+    density: 1.90, friction: 0.42, restitution: 0.03, color: '#d6a52f', name: '金属',
     blastReach: 0.6, blastVuln: 0.45, blastFactor: 0.35, fragility: 0,
   },
 };
@@ -95,7 +95,7 @@ export const MAT_CHIP_COLORS = {
   stone: ['#c5d0e2', '#8892a0', '#5a6b7c', '#3d4a5e'],
   wood:  ['#f2c078', '#b9783f', '#754126', '#4d2b20'],
   glass: ['#eaffff', '#d8f0f5', '#a8d8ea', '#7fb8c8'],
-  metal: ['#d7e8ee', '#7395a8', '#3d5b70', '#233846'],
+  metal: ['#fff2a6', '#d6a52f', '#8c6618', '#4a350c'],
 };
 
 /* ── 材质纹理颜色 ── */
@@ -103,7 +103,7 @@ const MAT_TEX = {
   stone: { light: '#c5d0e2', base: '#8892a0', shadow: '#5a6b7c', dark: '#3d4a5e', outline: '#1e2730' },
   wood:  { light: '#f2c078', base: '#b9783f', shadow: '#754126', dark: '#4d2b20', outline: '#321b16' },
   glass: { light: '#d8f0f5', base: '#a8d8ea', shadow: '#7fb8c8', dark: '#5a8ca0', outline: '#2a5a6a' },
-  metal: { light: '#d7e8ee', base: '#7395a8', shadow: '#3d5b70', dark: '#233846', outline: '#152531' },
+  metal: { light: '#fff2a6', base: '#d6a52f', shadow: '#8c6618', dark: '#4a350c', outline: '#2c210b' },
 };
 
 /* ── 各材质的碎片颜色 ── */
@@ -183,37 +183,15 @@ function makeMaterialTexture(w, h, seed, material) {
     g.globalAlpha = 1;
   } else if (material === 'metal') {
     const panelGrad = g.createLinearGradient(0, 0, 0, h);
-    panelGrad.addColorStop(0, '#9db8c5');
-    panelGrad.addColorStop(0.22, tc.base);
-    panelGrad.addColorStop(1, tc.shadow);
+    panelGrad.addColorStop(0, tc.light);
+    panelGrad.addColorStop(0.18, tc.base);
+    panelGrad.addColorStop(0.34, '#fff8d2');
+    panelGrad.addColorStop(0.52, tc.base);
+    panelGrad.addColorStop(0.76, tc.shadow);
+    panelGrad.addColorStop(0.88, '#f3cf5b');
+    panelGrad.addColorStop(1, tc.dark);
     g.fillStyle = panelGrad;
     g.fillRect(1, 1, w - 2, h - 2);
-
-    // A recessed plate edge and cool highlights separate steel from warm timber.
-    g.fillStyle = tc.dark;
-    g.fillRect(2, 2, w - 4, 1);
-    g.fillRect(2, h - 3, w - 4, 1);
-    g.fillStyle = tc.light;
-    g.globalAlpha = 0.8;
-    g.fillRect(2, 2, w - 4, 1);
-    g.fillRect(2, 2, 1, h - 4);
-    g.globalAlpha = 1;
-    if (w >= 20 && h >= 12) {
-      const seamX = Math.floor(w / 2);
-      g.fillStyle = tc.dark;
-      g.fillRect(seamX, 3, 1, h - 6);
-      g.fillStyle = tc.light;
-      g.fillRect(seamX + 1, 3, 1, h - 6);
-    }
-
-    for (const [rx, ry] of [[3, 3], [w - 4, 3], [3, h - 4], [w - 4, h - 4]]) {
-      if (w < 12 || h < 8) break;
-      g.fillStyle = tc.dark;
-      g.fillRect(rx - 1, ry, 3, 1);
-      g.fillRect(rx, ry - 1, 1, 3);
-      g.fillStyle = tc.light;
-      g.fillRect(rx, ry, 1, 1);
-    }
   } else {
     // Irregular mottling and cracks remain distinctive for stone and glass.
     for (let i = 0; i < Math.ceil((w * h) / 90); i++) {
@@ -550,6 +528,7 @@ function makeMaterialShapeTexture(source, material, seed) {
   const g = canvas.getContext('2d');
   const rnd = mulberry32(seed);
   const { width: w, height: h } = source;
+  const tc = MAT_TEX[material];
 
   g.drawImage(source, 0, 0);
   g.globalCompositeOperation = 'source-atop';
@@ -581,29 +560,16 @@ function makeMaterialShapeTexture(source, material, seed) {
       g.fillRect(knotX - 1, knotY - 1, 3, 1);
     }
   } else {
-    const steel = g.createLinearGradient(0, 0, 0, h);
-    steel.addColorStop(0, '#c5dbe3');
-    steel.addColorStop(0.25, '#7395a8');
-    steel.addColorStop(1, '#3d5b70');
-    g.fillStyle = steel;
+    const gold = g.createLinearGradient(0, 0, 0, h);
+    gold.addColorStop(0, tc.light);
+    gold.addColorStop(0.2, tc.base);
+    gold.addColorStop(0.36, '#fff8d2');
+    gold.addColorStop(0.54, tc.base);
+    gold.addColorStop(0.78, tc.shadow);
+    gold.addColorStop(0.9, '#f3cf5b');
+    gold.addColorStop(1, tc.dark);
+    g.fillStyle = gold;
     g.fillRect(0, 0, w, h);
-
-    g.fillStyle = '#233846';
-    g.globalAlpha = 0.9;
-    g.fillRect(3, 3, w - 6, 1);
-    g.fillRect(3, h - 4, w - 6, 1);
-    if (w >= 20) g.fillRect(Math.floor(w / 2), 4, 1, h - 8);
-
-    g.fillStyle = '#d7e8ee';
-    g.globalAlpha = 0.9;
-    for (const [x, y] of [[4, 4], [w - 5, 4], [4, h - 5], [w - 5, h - 5]]) {
-      g.fillRect(x, y, 2, 2);
-    }
-    g.fillStyle = '#233846';
-    for (let y = 1; y < h; y += 3) {
-      g.globalAlpha = 0.18 + rnd() * 0.16;
-      g.fillRect(1, y, w - 2, 1);
-    }
   }
   g.globalAlpha = 1;
   g.globalCompositeOperation = 'source-over';
@@ -709,6 +675,102 @@ function makeTrapezoidVertices(w, h) {
     new Vec2(hw - inset, hh),
     new Vec2(-hw + inset, hh),
   ];
+}
+
+function getLocalPixelVertices(block) {
+  const { w, h } = block;
+  if (block.shape === 'triangle') {
+    return [[-w / 2, -h / 3], [w / 2, -h / 3], [0, h * 2 / 3]];
+  }
+  if (block.shape === 'halfRound') {
+    const radius = w / 2;
+    const bottom = -h / 2;
+    const vertices = [[-radius, bottom], [radius, bottom]];
+    for (let i = 1; i < 8; i++) {
+      const angle = Math.PI * i / 8;
+      vertices.push([radius * Math.cos(angle), bottom + radius * Math.sin(angle)]);
+    }
+    return vertices;
+  }
+  if (block.shape === 'trapezoid') {
+    const inset = w / 4;
+    return [
+      [-w / 2, -h / 2],
+      [w / 2, -h / 2],
+      [w / 2 - inset, h / 2],
+      [-w / 2 + inset, h / 2],
+    ];
+  }
+  return [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
+}
+
+function isConvex(vertices) {
+  let turn = 0;
+  for (let i = 0; i < vertices.length; i++) {
+    const a = vertices[i];
+    const b = vertices[(i + 1) % vertices.length];
+    const c = vertices[(i + 2) % vertices.length];
+    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(cross) < 1e-6) continue;
+    const direction = Math.sign(cross);
+    if (turn !== 0 && direction !== turn) return false;
+    turn = direction;
+  }
+  return turn !== 0;
+}
+
+export function deformMetalBlock(block, loadDirection) {
+  if (block.material !== 'metal' || !loadDirection || !block.body.getFixtureList()) return false;
+
+  const angle = block.body.getAngle();
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const normalX = -(loadDirection.x * cos + loadDirection.y * sin);
+  const normalY = -(-loadDirection.x * sin + loadDirection.y * cos);
+  const normalLength = Math.hypot(normalX, normalY);
+  if (normalLength === 0) return false;
+  const nx = normalX / normalLength;
+  const ny = normalY / normalLength;
+
+  const original = block.originalPlasticVertices || getLocalPixelVertices(block);
+  const current = block.plasticVertices || original.map((vertex) => [...vertex]);
+  const maxProjection = Math.max(...current.map(([x, y]) => x * nx + y * ny));
+  const edgeTolerance = Math.max(0.35, Math.min(block.w, block.h) * 0.05);
+  const maxDent = Math.min(block.w, block.h) * 0.32;
+  const next = current.map((vertex) => [...vertex]);
+  let changed = false;
+
+  for (let i = 0; i < current.length; i++) {
+    const [x, y] = current[i];
+    if (maxProjection - (x * nx + y * ny) > edgeTolerance) continue;
+    const displacement = Math.hypot(original[i][0] - x, original[i][1] - y);
+    const amount = Math.min(0.12, maxDent - displacement);
+    if (amount <= 1e-6) continue;
+    next[i][0] -= nx * amount;
+    next[i][1] -= ny * amount;
+    changed = true;
+  }
+
+  if (!changed || !isConvex(next)) return false;
+
+  const fixture = block.body.getFixtureList();
+  const shape = Polygon(next.map(([x, y]) => new Vec2(x / PPM, y / PPM)));
+  const density = fixture.getDensity();
+  const friction = fixture.getFriction();
+  const restitution = fixture.getRestitution();
+  const isSensor = fixture.isSensor();
+  block.body.destroyFixture(fixture);
+  block.body.createFixture({
+    shape,
+    density,
+    friction,
+    restitution,
+    isSensor,
+  });
+  block.originalPlasticVertices = original;
+  block.plasticVertices = next;
+  block.body.setAwake(true);
+  return true;
 }
 
 function addBlock(world, textures, blocks, o, rnd, material = 'stone') {
@@ -1427,11 +1489,11 @@ function moduleCross(world, textures, blocks, baseX, wPx, rnd, minHeightPx, mats
 /* ── 多层蜂巢救援楼 ──
  * 随机生成收窄、扩展或等宽楼层, 楼层随机直接连接或由块状支撑和独立楼板分隔。
  */
-function addStorySupport(world, textures, blocks, xPx, bottomY, topY, rnd) {
+function addStorySupport(world, textures, blocks, xPx, bottomY, topY, rnd, material = 'stone') {
   const height = topY - bottomY;
   if (height <= 0) return;
 
-  buildColumn(world, textures, blocks, 0, xPx - PW / 2, bottomY, height, rnd, 'stone');
+  buildColumn(world, textures, blocks, 0, xPx - PW / 2, bottomY, height, rnd, material);
 }
 
 function moduleRoomTower(world, textures, blocks, baseX, rnd) {
@@ -1476,21 +1538,25 @@ function moduleRoomTower(world, textures, blocks, baseX, rnd) {
     const wallXs = Array.from({ length: roomCols + 1 }, (_, i) => i * (roomW + wallW));
 
     if (row > 0) {
+      const metalSupportIndex = Math.floor(wallXs.length / 2);
       const previousLevelY = (row - 1) * storyStep;
       const previousBaseX = baseX + (buildingW - storyWidths[row - 1]) / 2;
       const previousRight = previousBaseX + storyWidths[row - 1];
       const supportTopY = levelY - floorH;
       if (storyGap > 0) {
-        for (const xRel of wallXs) {
+        for (let supportIndex = 0; supportIndex < wallXs.length; supportIndex++) {
+          const xRel = wallXs[supportIndex];
           const supportX = storyBaseX + xRel + wallW / 2;
           const outsidePreviousFloor = supportX < previousBaseX || supportX > previousRight;
           const supportBottomY = outsidePreviousFloor
             ? 0
             : previousLevelY + roomH + floorH;
-          addStorySupport(world, textures, blocks, supportX, supportBottomY, supportTopY, rnd);
+          const material = row === 1 && supportIndex === metalSupportIndex ? 'metal' : 'stone';
+          addStorySupport(world, textures, blocks, supportX, supportBottomY, supportTopY, rnd, material);
         }
 
         for (let col = 0; col < roomCols; col++) {
+          const material = row === 1 && col === Math.floor(roomCols / 2) ? 'metal' : 'stone';
           buildLintel(
             world,
             textures,
@@ -1500,7 +1566,7 @@ function moduleRoomTower(world, textures, blocks, baseX, rnd) {
             wallXs[col + 1],
             supportTopY,
             rnd,
-            'stone'
+            material
           );
         }
         buildLintel(
@@ -1518,9 +1584,10 @@ function moduleRoomTower(world, textures, blocks, baseX, rnd) {
         const overhang = (storyWidths[row] - storyWidths[row - 1]) / 2;
         const leftSupportX = storyBaseX + wallW / 2;
         const rightSupportX = storyBaseX + storyW - wallW / 2;
-        addStorySupport(world, textures, blocks, leftSupportX, 0, supportTopY, rnd);
-        addStorySupport(world, textures, blocks, rightSupportX, 0, supportTopY, rnd);
-        buildLintel(world, textures, blocks, storyBaseX, 0, overhang, supportTopY, rnd, 'stone');
+        const supportMaterial = row === 1 ? 'metal' : 'stone';
+        addStorySupport(world, textures, blocks, leftSupportX, 0, supportTopY, rnd, supportMaterial);
+        addStorySupport(world, textures, blocks, rightSupportX, 0, supportTopY, rnd, 'stone');
+        buildLintel(world, textures, blocks, storyBaseX, 0, overhang, supportTopY, rnd, supportMaterial);
         buildLintel(
           world,
           textures,
@@ -1535,20 +1602,26 @@ function moduleRoomTower(world, textures, blocks, baseX, rnd) {
       }
     }
 
-    // 按楼层分配墙体材质, 让同一幢建筑内出现明显的强度差异:
-    // 底层石墙(最抗爆), 中层木墙, 上层玻璃墙(一炸就成片碎裂)
-    const storyWallMat = ['stone', 'wood', 'glass'][row % 3];
-    for (const xRel of wallXs) {
+    // Keep one steel support wall on the middle story and use timber for the others.
+    const storyWallMat = row === 1 ? 'wood' : ['stone', 'wood', 'glass'][row % 3];
+    for (let wallIndex = 0; wallIndex < wallXs.length; wallIndex++) {
+      const xRel = wallXs[wallIndex];
+      const wallMaterial = row === 1 && wallIndex === Math.floor(wallXs.length / 2)
+        ? 'metal'
+        : storyWallMat;
       addWall(world, textures, blocks, {
         baseX: storyBaseX,
         xRel,
         yPx: levelY,
         cols: wallW / BLOCK_TYPES.brick.w,
         rows: roomH / BLOCK_TYPES.brick.h,
-      }, rnd, storyWallMat);
+      }, rnd, wallMaterial);
     }
 
     for (let col = 0; col < roomCols; col++) {
+      const floorMaterial = row === 1 && col === Math.floor(roomCols / 2)
+        ? 'metal'
+        : row === roomRows - 1 ? 'stone' : 'wood';
       buildLintel(
         world,
         textures,
@@ -1558,7 +1631,7 @@ function moduleRoomTower(world, textures, blocks, baseX, rnd) {
         wallXs[col + 1],
         levelY + roomH,
         rnd,
-        row === roomRows - 1 ? 'stone' : 'wood'
+        floorMaterial
       );
     }
     buildLintel(

@@ -408,6 +408,15 @@ export class Renderer {
       g.save();
       g.translate(sx, sy);
       if (a !== 0) g.rotate(-a);
+      if (b.plasticVertices && b.plasticVertices.length >= 3) {
+        g.beginPath();
+        g.moveTo(b.plasticVertices[0][0], -b.plasticVertices[0][1]);
+        for (let i = 1; i < b.plasticVertices.length; i++) {
+          g.lineTo(b.plasticVertices[i][0], -b.plasticVertices[i][1]);
+        }
+        g.closePath();
+        g.clip();
+      }
 
       if (b.shape === 'obstacle') {
         g.fillStyle = b.color;

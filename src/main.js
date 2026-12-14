@@ -8,6 +8,7 @@ import {
   createTextures,
   generateCity,
   ensureUnsupportedBlocksFall,
+  deformMetalBlock,
   MATERIALS,
   getBlastProps,
 } from './building.js';
@@ -37,6 +38,8 @@ const state = {
   bombs: [],
   blockByBody: new Map(),
   liquidBodies: new Set(),
+  liquidMetalContacts: new Set(),
+  structuralMetalLoads: new Map(),
   bombByBody: new Map(),
   level: 1,
   score: 0,
@@ -59,6 +62,36 @@ let world;
 let textures;
 let renderer;
 let particles;
+
+function recordMetalStructuralLoad(block, otherBlock, contact, impulse, forceSign) {
+  if (!otherBlock || !MATERIALS[otherBlock.material]) return;
+
+  const worldManifold = contact.getWorldManifold(null);
+  if (!worldManifold) return;
+  const pointCount = contact.getManifold().pointCount;
+  const normalImpulses = impulse && impulse.normalImpulses ? impulse.normalImpulses : [];
+  const centerY = block.body.getWorldCenter().y;
+  let loadX = 0;
+  let loadY = 0;
+
+  for (let i = 0; i < pointCount; i++) {
+    const point = worldManifold.points[i];
+    const magnitude = normalImpulses[i] || 0;
+    if (!point || point.y <= centerY || magnitude <= 0) continue;
+
+    const forceY = worldManifold.normal.y * forceSign * magnitude;
+    if (forceY >= 0) continue;
+    loadX += worldManifold.normal.x * forceSign * magnitude;
+    loadY += forceY;
+  }
+
+  if (loadX === 0 && loadY === 0) return;
+  const previous = state.structuralMetalLoads.get(block);
+  state.structuralMetalLoads.set(block, {
+    x: (previous ? previous.x : 0) + loadX,
+    y: (previous ? previous.y : 0) + loadY,
+  });
+}
 
 function setupWorld() {
   world = new World(new Vec2(0, -9.8));
@@ -110,6 +143,17 @@ function setupWorld() {
       }
     }
 
+    const blockA = state.blockByBody.get(bA);
+    const blockB = state.blockByBody.get(bB);
+    if (blockA && blockA.material === 'metal') {
+      if (state.liquidBodies.has(bB)) state.liquidMetalContacts.add(blockA);
+      recordMetalStructuralLoad(blockA, blockB, contact, impulse, -1);
+    }
+    if (blockB && blockB.material === 'metal') {
+      if (state.liquidBodies.has(bA)) state.liquidMetalContacts.add(blockB);
+      recordMetalStructuralLoad(blockB, blockA, contact, impulse, 1);
+    }
+
     if (normalImpulse < 0.4) return;
 
     const isBlockA = state.blockByBody.has(bA);
@@ -121,6 +165,8 @@ function setupWorld() {
 }
 
 function rebuild() {
+  state.liquidMetalContacts.clear();
+  state.structuralMetalLoads.clear();
   for (const b of state.blocks) world.destroyBody(b.body);
   for (const particle of state.liquid) world.destroyBody(particle.body);
   state.blocks = [];
@@ -714,6 +760,19 @@ function drawCrosshair(g, mouse) {
   g.fillRect(x, y, 1, 1);
 }
 
+function applyLiquidMetalDeformations() {
+  for (const block of state.liquidMetalContacts) {
+    const load = state.structuralMetalLoads.get(block);
+    const magnitude = load ? Math.hypot(load.x, load.y) : 0;
+    const loadDirection = magnitude > 1e-6
+      ? { x: load.x / magnitude, y: load.y / magnitude }
+      : { x: 0, y: -1 };
+    deformMetalBlock(block, loadDirection);
+  }
+  state.liquidMetalContacts.clear();
+  state.structuralMetalLoads.clear();
+}
+
 let lastTime = performance.now();
 let accumulator = 0;
 
@@ -724,7 +783,9 @@ function frame(now) {
 
   let steps = 0;
   while (accumulator >= 1 / 60 && steps < 5) {
+    state.structuralMetalLoads.clear();
     world.step(1 / 60, 8, 4);
+    applyLiquidMetalDeformations();
     accumulator -= 1 / 60;
     steps += 1;
     if (state.supportCheckPending) {
