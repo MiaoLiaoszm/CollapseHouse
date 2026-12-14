@@ -151,4 +151,20 @@ assert.ok(puff.y < initialY, 'white smoke should rise');
 particles.update(2);
 assert.equal(particles.smoke.length, 0);
 
-console.log('Bomb placement, impact, and white smoke effects passed.');
+const emberParticles = new Particles();
+emberParticles.spawnEmber();
+const ember = emberParticles.embers[0];
+const initialEmberY = ember.y;
+emberParticles.update(0.1);
+assert.ok(ember.y > initialEmberY, 'embers should fall through the scene');
+assert.equal(ember.previousY, initialEmberY, 'embers should retain their previous position for collision checks');
+
+const ashParticles = new Particles();
+ashParticles.spawnCharredBlock(120, 80, { w: 32, h: 16 });
+assert.ok(ashParticles.chips.length >= 14, 'charred blocks should break into black powder');
+assert.ok(
+  ashParticles.chips.every((chip) => ['#090a0a', '#151718', '#242729'].includes(chip.color)),
+  'charred block fragments should remain black'
+);
+
+console.log('Bomb, ember, and charred-block effects passed.');

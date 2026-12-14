@@ -44,6 +44,7 @@ const state = {
   supportCheckPending: false,
   escapeCheckPending: false,
   escapeCheckTimer: 0,
+  emberSpawnTimer: 2 + Math.random() * 4,
 };
 
 let world;
@@ -120,6 +121,8 @@ function rebuild() {
   particles.dust.length = 0;
   particles.rings.length = 0;
   particles.smoke.length = 0;
+  particles.embers.length = 0;
+  state.emberSpawnTimer = 2 + Math.random() * 4;
   state.blocks = generateCity(world, textures);
   state.gameStatus = 'playing';
   state.statusMsg = '';
@@ -179,7 +182,7 @@ function updateHud() {
   }
 }
 
-function destroyBlock(block) {
+function destroyBlock(block, charred = false) {
   const p = block.body.getPosition();
   const sx = p.x * PPM;
   const sy = (VIEW_TOP - p.y) * PPM;
@@ -190,9 +193,95 @@ function destroyBlock(block) {
   state.blockByBody.delete(block.body);
 
   state.score += 1;
-  particles.spawnBlock(sx, sy, block);
+  if (charred) {
+    particles.spawnCharredBlock(sx, sy, block);
+  } else {
+    particles.spawnBlock(sx, sy, block);
+  }
 
   sound.playBlockBreak();
+}
+
+function igniteWoodBlock(block) {
+  block.burnState = 'burning';
+  block.burnTimer = 0;
+  block.burnDuration = 1.3 + Math.random() * 0.6;
+  block.charTimer = 2.5 + Math.random() * 2.5;
+  block.burnSeed = Math.random() * Math.PI * 2;
+}
+
+function emberTouchesBlock(ember, block) {
+  const position = block.body.getPosition();
+  const centerX = position.x * PPM;
+  const centerY = (VIEW_TOP - position.y) * PPM;
+  const angle = block.body.getAngle();
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const toLocal = (x, y) => {
+    const dx = x - centerX;
+    const dy = y - centerY;
+    return { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
+  };
+  const from = toLocal(ember.previousX, ember.previousY);
+  const to = toLocal(ember.x, ember.y);
+  const halfWidth = block.w / 2 + ember.radius;
+  const halfHeight = block.h / 2 + ember.radius;
+  let first = 0;
+  let last = 1;
+
+  for (const [origin, delta, extent] of [
+    [from.x, to.x - from.x, halfWidth],
+    [from.y, to.y - from.y, halfHeight],
+  ]) {
+    if (Math.abs(delta) < 1e-8) {
+      if (origin < -extent || origin > extent) return false;
+      continue;
+    }
+
+    let near = (-extent - origin) / delta;
+    let far = (extent - origin) / delta;
+    if (near > far) [near, far] = [far, near];
+    first = Math.max(first, near);
+    last = Math.min(last, far);
+    if (first > last) return false;
+  }
+  return true;
+}
+
+function checkEmberCollisions() {
+  if (state.gameStatus !== 'playing') return;
+
+  for (let i = particles.embers.length - 1; i >= 0; i--) {
+    const ember = particles.embers[i];
+    const block = state.blocks.find((candidate) =>
+      candidate.material === 'wood'
+      && !candidate.burnState
+      && emberTouchesBlock(ember, candidate)
+    );
+    if (!block) continue;
+
+    igniteWoodBlock(block);
+    particles.embers.splice(i, 1);
+  }
+}
+
+function updateBurningBlocks(dt) {
+  for (const block of [...state.blocks]) {
+    if (block.burnState === 'burning') {
+      block.burnTimer += dt;
+      if (block.burnTimer >= block.burnDuration) {
+        block.burnState = 'charred';
+      }
+    } else if (block.burnState === 'charred') {
+      block.charTimer -= dt;
+      if (block.charTimer <= 0) {
+        destroyBlock(block, true);
+        scheduleSupportCheck();
+        state.shake = Math.min(1.5, state.shake + 0.25);
+        updateHud();
+      }
+    }
+  }
 }
 
 function scheduleSupportCheck() {
@@ -529,8 +618,18 @@ function frame(now) {
     }
   }
 
+  if (state.gameStatus === 'playing') {
+    state.emberSpawnTimer -= dt;
+    if (state.emberSpawnTimer <= 0) {
+      particles.spawnEmber();
+      state.emberSpawnTimer = 4 + Math.random() * 7;
+    }
+  }
+
   renderer.update(dt);
   particles.update(dt);
+  checkEmberCollisions();
+  updateBurningBlocks(dt);
   state.shake = Math.max(0, state.shake - dt * 4.5);
   state.winFlash = Math.max(0, state.winFlash - dt * 0.8);
   state.loseFlash = Math.max(0, state.loseFlash - dt * 0.8);

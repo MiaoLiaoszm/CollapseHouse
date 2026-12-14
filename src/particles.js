@@ -1,4 +1,10 @@
-import { CHIP_COLORS, MAT_CHIP_COLORS, GROUND_SCREEN_Y } from './building.js';
+import {
+  CHIP_COLORS,
+  MAT_CHIP_COLORS,
+  GROUND_SCREEN_Y,
+  VIEW_W,
+  VIEW_H,
+} from './building.js';
 
 /* 各材质碎屑的观感: 玻璃碎成大量细小高速碎片, 金属少量火花, 石头厚重块, 木头中等 */
 const MAT_CHIP_STYLE = {
@@ -14,7 +20,23 @@ export class Particles {
     this.dust = [];
     this.rings = [];
     this.smoke = [];
+    this.embers = [];
     this.flash = 0;
+  }
+
+  spawnEmber() {
+    const x = Math.random() * VIEW_W;
+    this.embers.push({
+      x,
+      y: -2,
+      previousX: x,
+      previousY: -2,
+      vx: (Math.random() - 0.5) * 18,
+      vy: 38 + Math.random() * 32,
+      radius: 1.5,
+      life: 0,
+      max: 8,
+    });
   }
 
   spawnBlock(sx, sy, block) {
@@ -56,6 +78,37 @@ export class Particles {
         life: 0.45 + Math.random() * 0.5,
         max: 0.95,
         alpha: 0.5,
+      });
+    }
+  }
+
+  spawnCharredBlock(sx, sy, block) {
+    const colors = ['#090a0a', '#151718', '#242729'];
+    const count = Math.max(14, Math.min(48, Math.round((block.w * block.h) / 22)));
+    for (let i = 0; i < count; i++) {
+      this.chips.push({
+        x: sx + (Math.random() - 0.5) * block.w,
+        y: sy + (Math.random() - 0.5) * block.h,
+        vx: (Math.random() - 0.5) * 38,
+        vy: 24 + Math.random() * 65,
+        size: 2 + Math.floor(Math.random() * 3),
+        color: colors[Math.floor(Math.random() * colors.length)],
+        life: 0.8 + Math.random() * 0.7,
+        max: 1.5,
+      });
+    }
+
+    for (let i = 0; i < 8; i++) {
+      this.dust.push({
+        x: sx + (Math.random() - 0.5) * block.w,
+        y: sy + (Math.random() - 0.5) * block.h,
+        vx: (Math.random() - 0.5) * 30,
+        vy: -12 - Math.random() * 28,
+        size: 2 + Math.floor(Math.random() * 4),
+        color: colors[Math.floor(Math.random() * colors.length)],
+        life: 0.5 + Math.random() * 0.5,
+        max: 1,
+        alpha: 0.8,
       });
     }
   }
@@ -135,6 +188,21 @@ export class Particles {
       p.life -= dt;
     }
     this.smoke = this.smoke.filter((p) => p.life > 0);
+
+    for (const ember of this.embers) {
+      ember.previousX = ember.x;
+      ember.previousY = ember.y;
+      ember.vx += Math.sin(performance.now() / 700 + ember.life) * 3 * dt;
+      ember.x += ember.vx * dt;
+      ember.y += ember.vy * dt;
+      ember.life += dt;
+    }
+    this.embers = this.embers.filter((ember) =>
+      ember.life < ember.max
+      && ember.y < VIEW_H
+      && ember.x > -4
+      && ember.x < VIEW_W + 4
+    );
   }
 
   draw(g) {
@@ -178,5 +246,24 @@ export class Particles {
       g.arc(r.x, r.y, Math.max(1, r.r - 2), 0, Math.PI * 2);
       g.stroke();
     }
+
+    for (const ember of this.embers) {
+      const flicker = 0.72 + Math.sin(ember.life * 28) * 0.2;
+      g.globalAlpha = flicker;
+      g.strokeStyle = '#ff6b22';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(
+        Math.round(ember.x - ember.vx * 0.09),
+        Math.round(ember.y - ember.vy * 0.09)
+      );
+      g.lineTo(Math.round(ember.x), Math.round(ember.y));
+      g.stroke();
+      g.fillStyle = '#ff8b32';
+      g.fillRect(Math.round(ember.x) - 1, Math.round(ember.y) - 1, 3, 3);
+      g.fillStyle = '#fff0a8';
+      g.fillRect(Math.round(ember.x), Math.round(ember.y), 1, 1);
+    }
+    g.globalAlpha = 1;
   }
 }

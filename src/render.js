@@ -482,7 +482,71 @@ export class Renderer {
       }
 
       if (b.deco === 'window') this.drawWindow(g, b.w, b.h);
+      if (b.burnState === 'charred') {
+        this.drawCharredBlock(g, b);
+      } else if (b.burnState === 'burning') {
+        this.drawFlames(g, b);
+      }
       g.restore();
+    }
+  }
+
+  drawCharredBlock(g, block) {
+    g.fillStyle = '#0b0c0d';
+    g.beginPath();
+
+    if (block.shape === 'triangle') {
+      g.moveTo(0, -block.h * 2 / 3);
+      g.lineTo(-block.w / 2, block.h / 3);
+      g.lineTo(block.w / 2, block.h / 3);
+    } else if (block.shape === 'halfRound') {
+      const radius = block.w / 2;
+      g.moveTo(-radius, block.h / 2);
+      g.lineTo(radius, block.h / 2);
+      for (let i = 1; i < 8; i++) {
+        const angle = Math.PI * i / 8;
+        g.lineTo(
+          radius * Math.cos(angle),
+          block.h / 2 - radius * Math.sin(angle)
+        );
+      }
+    } else if (block.shape === 'trapezoid') {
+      const inset = block.w / 4;
+      g.moveTo(-block.w / 2, block.h / 2);
+      g.lineTo(block.w / 2, block.h / 2);
+      g.lineTo(block.w / 2 - inset, -block.h / 2);
+      g.lineTo(-block.w / 2 + inset, -block.h / 2);
+    } else {
+      g.fillRect(-block.w / 2, -block.h / 2, block.w, block.h);
+      return;
+    }
+
+    g.closePath();
+    g.fill();
+  }
+
+  drawFlames(g, block) {
+    const count = Math.max(2, Math.min(8, Math.ceil(block.w / 9)));
+    const baseY = -block.h / 2 + 1;
+    const seed = block.burnSeed || 0;
+    for (let i = 0; i < count; i++) {
+      const phase = this.elapsed * 18 + i * 2.4 + seed;
+      const x = -block.w / 2 + (i + 0.5) * block.w / count;
+      const height = 5 + (Math.sin(phase) + 1) * 3.5;
+      const sway = Math.sin(phase * 0.7) * 2;
+
+      g.fillStyle = i % 2 === 0 ? '#ff5b1f' : '#ff8b27';
+      g.beginPath();
+      g.moveTo(x - 2, baseY);
+      g.lineTo(x + sway - 1, baseY - height * 0.55);
+      g.lineTo(x + sway, baseY - height);
+      g.lineTo(x + 2, baseY - height * 0.45);
+      g.lineTo(x + 3, baseY);
+      g.closePath();
+      g.fill();
+
+      g.fillStyle = '#ffd45a';
+      g.fillRect(Math.round(x), Math.round(baseY - height * 0.35), 1, 3);
     }
   }
 
