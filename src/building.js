@@ -6,6 +6,7 @@ export const VIEW_H = 270;
 export const VIEW_TOP = VIEW_H / PPM;
 export const GROUND_Y = 0.5;
 export const GROUND_SCREEN_Y = (VIEW_TOP - GROUND_Y) * PPM;
+export const METAL_DEFORMATION_LIMIT = 0.7;
 
 /* ────────────────  颜色调色板  ──────────────── */
 
@@ -735,16 +736,17 @@ export function deformMetalBlock(block, loadDirection) {
   const original = block.originalPlasticVertices || getLocalPixelVertices(block);
   const current = block.plasticVertices || original.map((vertex) => [...vertex]);
   const maxProjection = Math.max(...current.map(([x, y]) => x * nx + y * ny));
-  const edgeTolerance = Math.max(0.35, Math.min(block.w, block.h) * 0.35);
-  const maxDent = Math.min(block.w, block.h) * 0.7;
+  const edgeTolerance = Math.max(0.35, Math.min(block.w, block.h));
+  const maxDent = Math.min(block.w, block.h) * METAL_DEFORMATION_LIMIT;
   const next = current.map((vertex) => [...vertex]);
   let changed = false;
 
   for (let i = 0; i < current.length; i++) {
     const [x, y] = current[i];
-    if (maxProjection - (x * nx + y * ny) > edgeTolerance) continue;
+    const weight = Math.max(0, 1 - (maxProjection - (x * nx + y * ny)) / edgeTolerance);
+    if (weight <= 0) continue;
     const displacement = Math.hypot(original[i][0] - x, original[i][1] - y);
-    const amount = Math.min(2.5, maxDent - displacement);
+    const amount = Math.min(2.5 * weight, maxDent - displacement);
     if (amount <= 1e-6) continue;
     next[i][0] -= nx * amount;
     next[i][1] -= ny * amount;
@@ -771,6 +773,20 @@ export function deformMetalBlock(block, loadDirection) {
   block.plasticVertices = next;
   block.body.setAwake(true);
   return true;
+}
+
+export function hasReachedMetalDeformationLimit(block) {
+  if (
+    block.material !== 'metal'
+    || !block.originalPlasticVertices
+    || !block.plasticVertices
+  ) return false;
+
+  const limit = Math.min(block.w, block.h) * METAL_DEFORMATION_LIMIT;
+  return block.plasticVertices.some((vertex, index) => {
+    const original = block.originalPlasticVertices[index];
+    return Math.hypot(vertex[0] - original[0], vertex[1] - original[1]) >= limit - 1e-6;
+  });
 }
 
 function addBlock(world, textures, blocks, o, rnd, material = 'stone') {

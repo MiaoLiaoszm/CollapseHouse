@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Box, Circle, Vec2, World } from 'planck';
-import { deformMetalBlock } from './src/building.js';
+import { deformMetalBlock, hasReachedMetalDeformationLimit } from './src/building.js';
+import { Particles } from './src/particles.js';
 
 const world = new World(new Vec2(0, 0));
 const body = world.createBody({ type: 'dynamic' });
@@ -8,6 +9,7 @@ body.createFixture({ shape: Box(0.5, 0.25), density: 1.9, friction: 0.42, restit
 const block = { body, material: 'metal', shape: 'rect', w: 32, h: 16 };
 const originalTop = body.getFixtureList().getAABB(0).upperBound.y;
 
+assert.equal(hasReachedMetalDeformationLimit(block), false);
 assert.equal(deformMetalBlock(block, { x: 0, y: -1 }), true);
 const firstDeformation = block.plasticVertices.map((vertex) => [...vertex]);
 const deformedTop = body.getFixtureList().getAABB(0).upperBound.y;
@@ -26,6 +28,12 @@ const maxVertexDisplacement = Math.max(...block.plasticVertices.map((vertex, ind
 ));
 assert.ok(maxVertexDisplacement > 7.2, 'metal should deform more than the previous limit');
 assert.ok(maxVertexDisplacement <= 11.2 + 1e-6, 'metal deformation should stay within the new safe limit');
+assert.equal(hasReachedMetalDeformationLimit(block), true, 'metal should be ready to dissolve at its deformation limit');
+
+const particles = new Particles();
+particles.spawnGreenVapor(20, 30, block.w, block.h);
+assert.ok(particles.smoke.length >= 24, 'dissolving metal should emit a visible vapor cloud');
+assert.ok(particles.smoke.some((particle) => particle.color === '#3bdf58'), 'vapor should be green');
 
 for (const [shape, width, height] of [
   ['triangle', 32, 32],
@@ -34,13 +42,16 @@ for (const [shape, width, height] of [
 ]) {
   const specialBody = world.createBody({ type: 'dynamic' });
   specialBody.createFixture({ shape: Box(width / 64, height / 64), density: 1.9 });
-  assert.equal(deformMetalBlock({
+  const specialBlock = {
     body: specialBody,
     material: 'metal',
     shape,
     w: width,
     h: height,
-  }, { x: 0, y: -1 }), true, `${shape} metal should support permanent deformation`);
+  };
+  assert.equal(deformMetalBlock(specialBlock, { x: 0, y: -1 }), true, `${shape} metal should support permanent deformation`);
+  for (let i = 0; i < 100; i++) deformMetalBlock(specialBlock, { x: 0, y: -1 });
+  assert.equal(hasReachedMetalDeformationLimit(specialBlock), true, `${shape} metal should reach its dissolution limit`);
 }
 
 const woodBody = world.createBody({ type: 'dynamic' });

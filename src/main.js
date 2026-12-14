@@ -9,6 +9,7 @@ import {
   generateCity,
   ensureUnsupportedBlocksFall,
   deformMetalBlock,
+  hasReachedMetalDeformationLimit,
   MATERIALS,
   getBlastProps,
 } from './building.js';
@@ -260,6 +261,17 @@ function destroyBlock(block, charred = false) {
   }
 
   sound.playBlockBreak();
+}
+
+function dissolveMetalBlock(block) {
+  const p = block.body.getPosition();
+  particles.spawnGreenVapor(p.x * PPM, (VIEW_TOP - p.y) * PPM, block.w, block.h);
+
+  world.destroyBody(block.body);
+  const index = state.blocks.indexOf(block);
+  if (index !== -1) state.blocks.splice(index, 1);
+  state.blockByBody.delete(block.body);
+  scheduleSupportCheck();
 }
 
 function igniteWoodBlock(block) {
@@ -768,6 +780,7 @@ function applyLiquidMetalDeformations() {
       ? { x: load.x / magnitude, y: load.y / magnitude }
       : { x: 0, y: -1 };
     deformMetalBlock(block, loadDirection);
+    if (hasReachedMetalDeformationLimit(block)) dissolveMetalBlock(block);
   }
   state.liquidMetalContacts.clear();
   state.structuralMetalLoads.clear();
