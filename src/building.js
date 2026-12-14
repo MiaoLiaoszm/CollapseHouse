@@ -69,7 +69,7 @@ export const MATERIALS = {
     blastReach: 0.85, blastVuln: 0.7, blastFactor: 0.55, fragility: 0.05,
   },
   wood: {
-    density: 0.52, friction: 0.58, restitution: 0.05, color: '#d4a373', name: '木头',
+    density: 0.52, friction: 0.58, restitution: 0.05, color: '#b9783f', name: '木头',
     blastReach: 1.0, blastVuln: 0.9, blastFactor: 1.15, fragility: 0.3,
   },
   glass: {
@@ -77,7 +77,7 @@ export const MATERIALS = {
     blastReach: 1.25, blastVuln: 1.35, blastFactor: 1.9, fragility: 0.85,
   },
   metal: {
-    density: 1.90, friction: 0.42, restitution: 0.03, color: '#ffd87a', name: '金属',
+    density: 1.90, friction: 0.42, restitution: 0.03, color: '#7395a8', name: '金属',
     blastReach: 0.6, blastVuln: 0.45, blastFactor: 0.35, fragility: 0,
   },
 };
@@ -93,17 +93,17 @@ export function getBlastProps(material) {
 /* 材质对应的碎片颜色: 让爆炸/破碎的碎屑能看出材质差异 */
 export const MAT_CHIP_COLORS = {
   stone: ['#c5d0e2', '#8892a0', '#5a6b7c', '#3d4a5e'],
-  wood:  ['#e3c9a5', '#c9a66b', '#9c743d', '#6b4a22'],
+  wood:  ['#f2c078', '#b9783f', '#754126', '#4d2b20'],
   glass: ['#eaffff', '#d8f0f5', '#a8d8ea', '#7fb8c8'],
-  metal: ['#fff4c0', '#ffd87a', '#c9a23a', '#7a6020'],
+  metal: ['#d7e8ee', '#7395a8', '#3d5b70', '#233846'],
 };
 
 /* ── 材质纹理颜色 ── */
 const MAT_TEX = {
   stone: { light: '#c5d0e2', base: '#8892a0', shadow: '#5a6b7c', dark: '#3d4a5e', outline: '#1e2730' },
-  wood:  { light: '#e3c9a5', base: '#c9a66b', shadow: '#9c743d', dark: '#6b4a22', outline: '#4a321a' },
+  wood:  { light: '#f2c078', base: '#b9783f', shadow: '#754126', dark: '#4d2b20', outline: '#321b16' },
   glass: { light: '#d8f0f5', base: '#a8d8ea', shadow: '#7fb8c8', dark: '#5a8ca0', outline: '#2a5a6a' },
-  metal: { light: '#fff4c0', base: '#ffd87a', shadow: '#c9a23a', dark: '#7a6020', outline: '#3d3010' },
+  metal: { light: '#d7e8ee', base: '#7395a8', shadow: '#3d5b70', dark: '#233846', outline: '#152531' },
 };
 
 /* ── 各材质的碎片颜色 ── */
@@ -149,151 +149,129 @@ function makeMaterialTexture(w, h, seed, material) {
   g.fillStyle = tc.base;
   g.fillRect(0, 0, w, h);
 
-  // 大块明暗斑块
-  for (let i = 0; i < Math.ceil((w * h) / 90); i++) {
-    const px = Math.floor(rnd() * w);
-    const py = Math.floor(rnd() * h);
-    const pw = 2 + Math.floor(rnd() * 4);
-    const ph = 1 + Math.floor(rnd() * 3);
-    g.globalAlpha = 0.22 + rnd() * 0.24;
-    g.fillStyle = rnd() < 0.5 ? tc.shadow : tc.light;
-    g.fillRect(px, py, pw, ph);
-  }
-  g.globalAlpha = 1;
-
-  // 像素级颗粒
-  for (let i = 0; i < w * h * 0.06; i++) {
-    const px = Math.floor(rnd() * w);
-    const py = Math.floor(rnd() * h);
-    g.fillStyle = rnd() < 0.5 ? tc.shadow : tc.dark;
-    g.globalAlpha = 0.3 + rnd() * 0.4;
-    g.fillRect(px, py, 1, 1);
-    g.globalAlpha = 1;
-  }
-
-  // 裂纹 (石头和金属更明显, 木头和玻璃较少)
-  const crackChance = material === 'stone' || material === 'metal' ? 1 : 0.6;
-  const cracks = material === 'metal' ? 0 : (rnd() < crackChance ? (2 + Math.floor(rnd() * 3)) : 0);
-  for (let c = 0; c < cracks; c++) {
-    let startAngle = rnd() * Math.PI * 2;
-    let startDist = rnd() * Math.min(w, h) * 0.4;
-    let cx = w / 2 + Math.cos(startAngle) * startDist;
-    let cy = h / 2 + Math.sin(startAngle) * startDist;
-
-    let length = Math.floor(Math.min(w, h) * (0.5 + rnd() * 0.5));
-    for (let i = 0; i < length; i++) {
-      cx = Math.max(1, Math.min(w - 2, Math.round(cx)));
-      cy = Math.max(1, Math.min(h - 2, Math.round(cy)));
-
-      g.fillStyle = tc.shadow;
-      g.fillRect(cx, cy, 1, 1);
-
-      if (rnd() < 0.25 && i > length * 0.3) {
-        let branchLen = Math.floor((length - i) * (0.4 + rnd() * 0.4));
-        let bcx = cx, bcy = cy;
-        for (let j = 0; j < branchLen; j++) {
-          bcx = Math.max(1, Math.min(w - 2, Math.round(bcx)));
-          bcy = Math.max(1, Math.min(h - 2, Math.round(bcy)));
-          g.fillStyle = tc.shadow;
-          g.fillRect(bcx, bcy, 1, 1);
-          bcx += Math.floor(rnd() * 3) - 1;
-          bcy += Math.floor(rnd() * 3) - 1;
+  if (material === 'wood') {
+    // Long, stepped grain lines make even narrow beams read as timber.
+    for (let y = 2; y < h - 1; y += 3 + Math.floor(rnd() * 2)) {
+      let x = 1;
+      let lineY = y;
+      while (x < w - 1) {
+        const segmentW = Math.min(2 + Math.floor(rnd() * 5), w - 1 - x);
+        g.fillStyle = rnd() < 0.35 ? tc.light : tc.shadow;
+        g.globalAlpha = rnd() < 0.35 ? 0.65 : 0.75;
+        g.fillRect(x, lineY, segmentW, 1);
+        if (rnd() < 0.55 && lineY + 1 < h - 1) {
+          g.fillStyle = tc.dark;
+          g.globalAlpha = 0.55;
+          g.fillRect(x, lineY + 1, segmentW, 1);
         }
+        x += segmentW;
+        lineY = Math.max(1, Math.min(h - 2, lineY + Math.floor(rnd() * 3) - 1));
       }
-
-      startAngle += (rnd() - 0.5) * Math.PI / 4;
-      cx += Math.cos(startAngle) * (0.7 + rnd() * 0.6);
-      cy += Math.sin(startAngle) * (0.7 + rnd() * 0.6);
     }
-  }
 
-  // 暗角
-  if (material === 'metal') {
-    // 金属发亮高光带 — 模拟金属表面强反光
-    const bandY = 1 + Math.floor(rnd() * Math.max(1, h - 2));
-    const bandH = 2 + Math.floor(rnd() * 2);
-    const bandGrad = g.createLinearGradient(0, bandY, 0, bandY + bandH);
-    bandGrad.addColorStop(0, 'rgba(255,250,220,0)');
-    bandGrad.addColorStop(0.5, 'rgba(255,250,220,0.7)');
-    bandGrad.addColorStop(1, 'rgba(255,250,220,0)');
-    g.fillStyle = bandGrad;
-    g.fillRect(0, bandY, w, bandH);
+    if (w >= 16 && h >= 12) {
+      const knotX = 5 + Math.floor(rnd() * Math.max(1, w - 10));
+      const knotY = 4 + Math.floor(rnd() * Math.max(1, h - 8));
+      g.globalAlpha = 0.85;
+      g.fillStyle = tc.dark;
+      g.fillRect(knotX - 2, knotY, 5, 2);
+      g.fillStyle = tc.light;
+      g.fillRect(knotX - 1, knotY - 1, 3, 1);
+      g.fillStyle = tc.shadow;
+      g.fillRect(knotX, knotY, 1, 2);
+    }
+    g.globalAlpha = 1;
+  } else if (material === 'metal') {
+    const panelGrad = g.createLinearGradient(0, 0, 0, h);
+    panelGrad.addColorStop(0, '#9db8c5');
+    panelGrad.addColorStop(0.22, tc.base);
+    panelGrad.addColorStop(1, tc.shadow);
+    g.fillStyle = panelGrad;
+    g.fillRect(1, 1, w - 2, h - 2);
 
-    // 第二条细高光
-    const bandY2 = h - 3 - Math.floor(rnd() * Math.max(1, h - 5));
-    g.fillStyle = 'rgba(255,250,220,0.35)';
-    g.fillRect(0, bandY2, w, 1);
+    // A recessed plate edge and cool highlights separate steel from warm timber.
+    g.fillStyle = tc.dark;
+    g.fillRect(2, 2, w - 4, 1);
+    g.fillRect(2, h - 3, w - 4, 1);
+    g.fillStyle = tc.light;
+    g.globalAlpha = 0.8;
+    g.fillRect(2, 2, w - 4, 1);
+    g.fillRect(2, 2, 1, h - 4);
+    g.globalAlpha = 1;
+    if (w >= 20 && h >= 12) {
+      const seamX = Math.floor(w / 2);
+      g.fillStyle = tc.dark;
+      g.fillRect(seamX, 3, 1, h - 6);
+      g.fillStyle = tc.light;
+      g.fillRect(seamX + 1, 3, 1, h - 6);
+    }
 
-    // 铆钉细节 — 四角各一颗
-    const rivetColor = '#fff4c0';
-    const rivetShadow = '#7a6020';
-    const rivets = [
-      [3, 3], [w - 4, 3], [3, h - 4], [w - 4, h - 4],
-    ];
-    for (const [rx, ry] of rivets) {
-      if (w < 12 || h < 12) break;
-      g.fillStyle = rivetShadow;
+    for (const [rx, ry] of [[3, 3], [w - 4, 3], [3, h - 4], [w - 4, h - 4]]) {
+      if (w < 12 || h < 8) break;
+      g.fillStyle = tc.dark;
       g.fillRect(rx - 1, ry, 3, 1);
       g.fillRect(rx, ry - 1, 1, 3);
-      g.fillStyle = rivetColor;
+      g.fillStyle = tc.light;
       g.fillRect(rx, ry, 1, 1);
     }
-
-    // 随机额外铆钉 (大块金属上)
-    if (w >= 20 && h >= 16) {
-      const extra = 1 + Math.floor(rnd() * 2);
-      for (let i = 0; i < extra; i++) {
-        const rx = 6 + Math.floor(rnd() * (w - 12));
-        const ry = 6 + Math.floor(rnd() * (h - 12));
-        g.fillStyle = rivetShadow;
-        g.fillRect(rx - 1, ry, 3, 1);
-        g.fillRect(rx, ry - 1, 1, 3);
-        g.fillStyle = rivetColor;
-        g.fillRect(rx, ry, 1, 1);
-      }
-    }
   } else {
-    for (let i = 0; i < w * h * 0.04; i++) {
+    // Irregular mottling and cracks remain distinctive for stone and glass.
+    for (let i = 0; i < Math.ceil((w * h) / 90); i++) {
       const px = Math.floor(rnd() * w);
       const py = Math.floor(rnd() * h);
-      g.fillStyle = tc.dark;
-      g.globalAlpha = 0.08 + rnd() * 0.12;
+      g.globalAlpha = 0.22 + rnd() * 0.24;
+      g.fillStyle = rnd() < 0.5 ? tc.shadow : tc.light;
+      g.fillRect(px, py, 2 + Math.floor(rnd() * 4), 1 + Math.floor(rnd() * 3));
+    }
+    for (let i = 0; i < w * h * 0.06; i++) {
+      const px = Math.floor(rnd() * w);
+      const py = Math.floor(rnd() * h);
+      g.fillStyle = rnd() < 0.5 ? tc.shadow : tc.dark;
+      g.globalAlpha = 0.3 + rnd() * 0.4;
       g.fillRect(px, py, 1, 1);
-      g.globalAlpha = 1;
     }
-  }
+    g.globalAlpha = 1;
 
-  // 水平纹理线 / 金属拉丝纹
-  if (material === 'metal') {
-    // 金属拉丝 — 密集细横线
-    g.fillStyle = 'rgba(255,240,180,0.08)';
-    for (let y = 0; y < h; y += 2) {
-      g.fillRect(0, y, w, 1);
+    const cracks = material === 'stone' ? (2 + Math.floor(rnd() * 3)) : (rnd() < 0.6 ? 2 : 0);
+    for (let c = 0; c < cracks; c++) {
+      let startAngle = rnd() * Math.PI * 2;
+      const startDist = rnd() * Math.min(w, h) * 0.4;
+      let cx = w / 2 + Math.cos(startAngle) * startDist;
+      let cy = h / 2 + Math.sin(startAngle) * startDist;
+      const length = Math.floor(Math.min(w, h) * (0.5 + rnd() * 0.5));
+      for (let i = 0; i < length; i++) {
+        cx = Math.max(1, Math.min(w - 2, Math.round(cx)));
+        cy = Math.max(1, Math.min(h - 2, Math.round(cy)));
+        g.fillStyle = tc.shadow;
+        g.fillRect(cx, cy, 1, 1);
+        if (rnd() < 0.25 && i > length * 0.3) {
+          const branchLen = Math.floor((length - i) * (0.4 + rnd() * 0.4));
+          let bcx = cx, bcy = cy;
+          for (let j = 0; j < branchLen; j++) {
+            bcx = Math.max(1, Math.min(w - 2, Math.round(bcx)));
+            bcy = Math.max(1, Math.min(h - 2, Math.round(bcy)));
+            g.fillRect(bcx, bcy, 1, 1);
+            bcx += Math.floor(rnd() * 3) - 1;
+            bcy += Math.floor(rnd() * 3) - 1;
+          }
+        }
+        startAngle += (rnd() - 0.5) * Math.PI / 4;
+        cx += Math.cos(startAngle) * (0.7 + rnd() * 0.6);
+        cy += Math.sin(startAngle) * (0.7 + rnd() * 0.6);
+      }
     }
-  } else {
+
     g.fillStyle = 'rgba(255,255,255,0.03)';
     for (let y = 0; y < h; y += 5 + rnd() * 4) {
       g.fillRect(0, y, w, 1);
     }
   }
 
-  // 高光边缘 + 外描边
-  if (material === 'metal') {
-    // 金属: 强发光高光边
-    g.fillStyle = 'rgba(255,250,220,0.55)';
-    g.fillRect(0, 0, w, 1);
-    g.fillRect(0, 0, 1, h);
-    g.fillStyle = 'rgba(255,240,180,0.3)';
-    g.fillRect(0, h - 1, w, 1);
-    g.fillRect(w - 1, 0, 1, h);
-  } else {
-    g.fillStyle = 'rgba(255,255,255,0.07)';
-    g.fillRect(0, 0, w, 1);
-    g.fillRect(0, h - 1, w, 1);
-    g.fillRect(0, 0, 1, h);
-    g.fillRect(w - 1, 0, 1, h);
-  }
-
+  g.fillStyle = 'rgba(255,255,255,0.07)';
+  g.fillRect(0, 0, w, 1);
+  g.fillRect(0, h - 1, w, 1);
+  g.fillRect(0, 0, 1, h);
+  g.fillRect(w - 1, 0, 1, h);
   g.fillStyle = tc.outline;
   g.fillRect(0, 0, w, 1);
   g.fillRect(0, h - 1, w, 1);
@@ -563,6 +541,75 @@ function makeTrapezoidRoofTexture(w, h, seed) {
   return canvas;
 }
 
+function makeMaterialShapeTexture(source, material, seed) {
+  if (material !== 'wood' && material !== 'metal') return source;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = source.width;
+  canvas.height = source.height;
+  const g = canvas.getContext('2d');
+  const rnd = mulberry32(seed);
+  const { width: w, height: h } = source;
+
+  g.drawImage(source, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  if (material === 'wood') {
+    const grain = g.createLinearGradient(0, 0, 0, h);
+    grain.addColorStop(0, '#d59450');
+    grain.addColorStop(1, '#754126');
+    g.fillStyle = grain;
+    g.fillRect(0, 0, w, h);
+
+    for (let y = 2; y < h - 1; y += 3 + Math.floor(rnd() * 2)) {
+      g.fillStyle = rnd() < 0.4 ? '#f2c078' : '#4d2b20';
+      g.globalAlpha = 0.8;
+      let x = 1;
+      while (x < w - 1) {
+        const segmentW = Math.min(2 + Math.floor(rnd() * 5), w - 1 - x);
+        g.fillRect(x, y + Math.floor(rnd() * 3) - 1, segmentW, 1);
+        x += segmentW;
+      }
+    }
+
+    if (w >= 16 && h >= 12) {
+      const knotX = 5 + Math.floor(rnd() * Math.max(1, w - 10));
+      const knotY = 4 + Math.floor(rnd() * Math.max(1, h - 8));
+      g.fillStyle = '#4d2b20';
+      g.globalAlpha = 0.9;
+      g.fillRect(knotX - 2, knotY, 5, 2);
+      g.fillStyle = '#f2c078';
+      g.fillRect(knotX - 1, knotY - 1, 3, 1);
+    }
+  } else {
+    const steel = g.createLinearGradient(0, 0, 0, h);
+    steel.addColorStop(0, '#c5dbe3');
+    steel.addColorStop(0.25, '#7395a8');
+    steel.addColorStop(1, '#3d5b70');
+    g.fillStyle = steel;
+    g.fillRect(0, 0, w, h);
+
+    g.fillStyle = '#233846';
+    g.globalAlpha = 0.9;
+    g.fillRect(3, 3, w - 6, 1);
+    g.fillRect(3, h - 4, w - 6, 1);
+    if (w >= 20) g.fillRect(Math.floor(w / 2), 4, 1, h - 8);
+
+    g.fillStyle = '#d7e8ee';
+    g.globalAlpha = 0.9;
+    for (const [x, y] of [[4, 4], [w - 5, 4], [4, h - 5], [w - 5, h - 5]]) {
+      g.fillRect(x, y, 2, 2);
+    }
+    g.fillStyle = '#233846';
+    for (let y = 1; y < h; y += 3) {
+      g.globalAlpha = 0.18 + rnd() * 0.16;
+      g.fillRect(1, y, w - 2, 1);
+    }
+  }
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = 'source-over';
+  return canvas;
+}
+
 /* ────────────────  纹理工厂  ──────────────── */
 
 export function createTextures() {
@@ -601,13 +648,20 @@ export function createTextures() {
     makeTrapezoidRoofTexture(BLOCK_TYPES.roofTrap.w, BLOCK_TYPES.roofTrap.h, SEEDS.roofTrap + i * 109)
   );
 
-  // 将屋顶/半圆等几何纹理补全到每种材质分组中，
-  // 避免按材质查找时回退到默认方块纹理导致构件贴图错位、看起来悬空
+  // Keep the silhouettes while giving timber and steel roofs their material finish.
   for (const mat of MATERIAL_KEYS) {
-    out[mat].roofTri = out.roofTri;
-    out[mat].roofTriS = out.roofTriS;
-    out[mat].halfRound = out.halfRound;
-    out[mat].roofTrap = out.roofTrap;
+    out[mat].roofTri = out.roofTri.map((tex, i) =>
+      makeMaterialShapeTexture(tex, mat, SEEDS.roofTri + i * 79 + MATERIAL_KEYS.indexOf(mat) * 1000)
+    );
+    out[mat].roofTriS = out.roofTriS.map((tex, i) =>
+      makeMaterialShapeTexture(tex, mat, SEEDS.roofTriS + i * 83 + MATERIAL_KEYS.indexOf(mat) * 1000)
+    );
+    out[mat].halfRound = out.halfRound.map((tex, i) =>
+      makeMaterialShapeTexture(tex, mat, SEEDS.halfRound + i * 107 + MATERIAL_KEYS.indexOf(mat) * 1000)
+    );
+    out[mat].roofTrap = out.roofTrap.map((tex, i) =>
+      makeMaterialShapeTexture(tex, mat, SEEDS.roofTrap + i * 109 + MATERIAL_KEYS.indexOf(mat) * 1000)
+    );
   }
 
   return out;
